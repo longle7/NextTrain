@@ -38,7 +38,7 @@ public class LiveActivityUpdaterTests
             db.SaveChanges();
         }
         var services = new ServiceCollection()
-            .AddDbContext<NextTrainDbContext>(options => options.UseSqlServer(TestDb.ConnectionString))
+            .AddDbContext<NextTrainDbContext>(options => options.UseSqlite(TestDb.ConnectionString))
             .AddSingleton<IMbtaClient>(_mbta)
             .BuildServiceProvider();
         return (new LiveActivityUpdater(services.GetRequiredService<IServiceScopeFactory>(), _apns, NullLogger<LiveActivityUpdater>.Instance), commuteId);

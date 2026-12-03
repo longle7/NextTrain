@@ -7,7 +7,7 @@ A guide for developers new to the NextTrain API. Read this first, then `NextTrai
 The API sits between the app (web and iPhone) and the MBTA's public API. It does three jobs:
 
 1. **Serves live data** (departures, train positions, alerts) by asking MBTA and caching the answer for a few seconds, so thousands of phones cost the MBTA only a handful of requests.
-2. **Stores stations** in SQL Server, because we need to search them, sort them, and join them to commutes. MBTA is the source; we copy from it.
+2. **Stores stations** in SQLite (one file), because we need to search them, sort them, and join them to commutes. MBTA is the source; we copy from it.
 3. **Stores each user's commutes**, keyed by an anonymous ID the app creates on the device.
 
 ```
@@ -15,7 +15,7 @@ The API sits between the app (web and iPhone) and the MBTA's public API. It does
  ───────────                 ─────────────                             ───────
  fetch /api/...  ──HTTP──▶  Controller ──▶ IMbtaClient ──(cache miss)──▶ MBTA V3 API
                                    │            └─ IMemoryCache (seconds to an hour)
-                                   └──▶ StationLookupService / DbContext ──▶ SQL Server
+                                   └──▶ StationLookupService / DbContext ──▶ SQLite file
 ```
 
 ## Projects
@@ -24,7 +24,7 @@ The API sits between the app (web and iPhone) and the MBTA's public API. It does
 |---|---|
 | `NextTrain.Core` | Plain C# with no web or database code: domain entities (`Domain/`), the service interfaces, and the DTO classes that mirror MBTA's JSON (`Services/`). |
 | `NextTrain.Api` | The ASP.NET app: `Program.cs` (startup), `Controllers/` (endpoints), `Services/` (the MBTA client, station import, lookup, background refresh, delay notifications), `Data/` (EF Core `DbContext`), and `Migrations/` (generated schema changes; don't edit them by hand). |
-| `NextTrain.Tests` | xUnit tests. Endpoint tests run the real API in memory against a real SQL Server test database, with MBTA replaced by `FakeMbtaClient`. |
+| `NextTrain.Tests` | xUnit tests. Endpoint tests run the real API in memory against a real SQLite test database, with MBTA replaced by `FakeMbtaClient`. |
 
 ## Four flows to know
 
@@ -91,5 +91,5 @@ for 10 minutes (`Access-Control-Max-Age`).
 
 ```
 dotnet run --project NextTrain.Api     # http://localhost:5112, Swagger at /swagger; stations import themselves
-dotnet test                            # needs SQL Server on localhost (see README)
+dotnet test                            # SQLite test database in the temp folder; nothing to install
 ```
