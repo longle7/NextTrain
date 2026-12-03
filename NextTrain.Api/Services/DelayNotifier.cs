@@ -67,14 +67,13 @@ namespace NextTrain.Api.Services
             var db = scope.ServiceProvider.GetRequiredService<NextTrainDbContext>();
             var mbta = scope.ServiceProvider.GetRequiredService<IMbtaClient>();
 
-            // Only today's commutes that are on or start within Lead are read (IsDue, in SQL); IsDue then has the last word.
-            // SQL's time type stops short of 24:00, so a start "within half an hour" of 11:45 PM is any start that day.
+            // Today's commutes of riders with notifications on (in SQL); IsDue then picks the ones on or starting within Lead.
+            // SQLite can't compare times, and there are few enough commutes to check each one in memory.
             var bostonNow = TimeZoneInfo.ConvertTime(now, Boston).DateTime;
-            var (day, time) = (bostonNow.DayOfWeek.ToString()[..3], bostonNow.TimeOfDay);
-            var latestStart = time + Lead < TimeSpan.FromDays(1) ? time + Lead : TimeSpan.FromDays(1) - TimeSpan.FromTicks(1);
+            var day = bostonNow.DayOfWeek.ToString()[..3];
             var due = (await db.UserCommutes.AsNoTracking()
                     .Include(c => c.Station)
-                    .Where(c => c.ActiveDays.Contains(day) && c.WindowStartLocal <= latestStart && c.WindowEndLocal > time)
+                    .Where(c => c.ActiveDays.Contains(day))
                     .Where(c => db.PushDevices.Any(d => d.UserId == c.UserId))
                     .ToListAsync(cancellationToken))
                 .Where(c => IsDue(c, bostonNow))

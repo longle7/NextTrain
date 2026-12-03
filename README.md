@@ -4,7 +4,7 @@
 
 Real-time train times for Boston MBTA subway commuters: browse lines and stations, see live departures, and save commutes.
 
-Built with .NET 10, ASP.NET Core, EF Core, and SQL Server, with a React + TypeScript + Tailwind web app, using the [MBTA V3 API](https://api-v3.mbta.com).
+Built with .NET 10, ASP.NET Core, EF Core, and SQLite, with a React + TypeScript + Tailwind web app, using the [MBTA V3 API](https://api-v3.mbta.com).
 
 ## Web app
 
@@ -63,7 +63,7 @@ Web app at http://localhost:5173, API at http://localhost:5080, Swagger at http:
 
 ## Run locally
 
-Requires the .NET 10 SDK, Node 24, and SQL Server on `localhost` (Windows authentication).
+Requires the .NET 10 SDK and Node 24. The database is a SQLite file, `NextTrain.Api/nexttrain.db`, made on first run.
 
 ```
 dotnet run --project NextTrain.Api        # API at http://localhost:5112, database created on startup
@@ -88,7 +88,7 @@ dotnet test
 cd NextTrain.Web && npm run lint && npm test && npm run build
 ```
 
-API tests run against a real SQL Server database (`NextTrainDb_Tests` on `localhost` by default; override with the `NEXTTRAIN_TEST_DB` connection string). MBTA calls are faked. Web tests (Vitest) cover countdowns, departure grouping, commute timing, station search, distance, and polyline decoding. CI runs all of it on every pull request.
+API tests run against a real SQLite database file (`nexttrain-tests.db` in the temp folder; override with the `NEXTTRAIN_TEST_DB` connection string). MBTA calls are faked. Web tests (Vitest) cover countdowns, departure grouping, commute timing, station search, distance, and polyline decoding. CI runs all of it on every pull request.
 
 ## Project layout
 
@@ -116,12 +116,14 @@ Merging to `main` deploys automatically once CI passes (`.github/workflows/deplo
 | Piece | Azure service | Cost |
 |---|---|---|
 | Web app | Static Web Apps (Free) | $0 |
-| API | Container Apps (Consumption, 0.5 vCPU / 1 GiB, 1 replica from 4:30 AM to 2 AM Eastern, at most 1: the delay notifier assumes one copy) running the root `Dockerfile`, image on ghcr.io | ~$8–10/month |
-| Database | Azure SQL Database, Basic (5 DTU, 2 GB) | ~$5/month |
+| API | Container Apps (Consumption, 0.25 vCPU / 0.5 GiB, 1 replica from 4:30 AM to 2 AM Eastern, at most 1: the delay notifier assumes one copy) running the root `Dockerfile`, image on ghcr.io | ~$4/month (the free monthly grant covers the first week or so) |
+| Database | SQLite file `/data/nexttrain.db` on an Azure Files share (storage account `nexttrainstore`, share `data`) mounted into the API | a few cents |
 
-A $10/month budget on the resource group emails the subscription owner at 50%, 80%, and 100% of actual spend and at 100% forecast. Azure has no hard cap on pay-as-you-go spending, so the limits above (one replica, fixed-price database) are what keep the bill small.
+A $5/month budget on the resource group emails the subscription owner at 50%, 80%, and 100% of actual spend and at 100% forecast. Azure has no hard cap on pay-as-you-go spending, so the limits above (one replica, smallest size, a database that is just a file) are what keep the bill small.
 
-Production settings live in Azure, never in the repo: the connection string, MBTA key, MapKit private key, and APNs (push notification) private key are Container App secrets, and `Cors__AllowedOrigins__2` adds the web app's address to the allowed origins. GitHub signs in to Azure with OIDC (no stored password) using the `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID` repository variables; `API_URL` is the address the web app calls, and the `SWA_DEPLOY_TOKEN` secret uploads the web app. The optional `GA_MEASUREMENT_ID` repository variable (e.g. `G-ABC123`) turns on consent-gated Google Analytics for the website build; the iPhone app never has analytics.
+Production settings live in Azure, never in the repo: the MBTA key, MapKit private key, and APNs (push notification) private key are Container App secrets, and `Cors__AllowedOrigins__2` adds the web app's address to the allowed origins. GitHub signs in to Azure with OIDC (no stored password) using the `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID` repository variables; `API_URL` is the address the web app calls, and the `SWA_DEPLOY_TOKEN` secret uploads the web app. The optional `GA_MEASUREMENT_ID` repository variable (e.g. `G-ABC123`) turns on consent-gated Google Analytics for the website build; the iPhone app never has analytics.
+
+Database volume (set in Azure, not by the deploy): the share is mounted at `/data` with the `nobrl` mount option, because SQLite's file locks don't work over SMB otherwise; that is safe only because the API runs as one replica, the only process that opens the file. Back it up by downloading `nexttrain.db` from the share (Azure portal → storage account → File shares → `data`); stations re-import from MBTA by themselves, the rest is riders' commutes and push tokens.
 
 Scaling (set in Azure, not by the deploy): a `cron` rule keeps one API instance running from 4:30 AM to 2:00 AM Eastern (`America/New_York`, so daylight saving is handled), when people ride the T; delay notifications go out from that instance. Overnight it may scale to zero; the `http` rule wakes it for a visitor, which can take from seconds to minutes when Azure is short on capacity. Waking from zero during the day is what caused slow first loads before the schedule.
 

@@ -54,10 +54,9 @@ namespace NextTrain.Api.Controllers
                 .Include(c => c.TransferStation)
                 .Include(c => c.TransferFromStation)
                 .Where(c => c.UserId == userId)
-                .OrderBy(c => c.WindowStartLocal)
                 .ToListAsync();
 
-            return commutes.Select(CommuteResponse.From);
+            return commutes.OrderBy(c => c.WindowStartLocal).Select(CommuteResponse.From); // in memory: SQLite can't sort times
         }
 
         // GET /commutes/5

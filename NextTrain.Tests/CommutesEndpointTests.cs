@@ -7,7 +7,7 @@ using NextTrain.Core.Domain;
 namespace NextTrain.Tests;
 
 /// <summary>
-/// Calls the /commutes endpoints over HTTP against the real SQL Server test database.
+/// Calls the /commutes endpoints over HTTP against the real SQLite test database.
 /// </summary>
 public class CommutesEndpointTests : IDisposable
 {
@@ -56,6 +56,17 @@ public class CommutesEndpointTests : IDisposable
 
         Assert.Equal(HttpStatusCode.NoContent, (await alice.DeleteAsync($"/commutes/{commute.Id}")).StatusCode);
         Assert.Empty((await alice.GetFromJsonAsync<List<CommuteResponse>>("/commutes"))!);
+    }
+
+    [Fact]
+    public async Task Commutes_ListEarliestStartFirst()
+    {
+        using var alice = ClientFor("alice");
+        await alice.PostAsJsonAsync("/commutes", Request(start: "17:00", end: "17:30"));
+        await alice.PostAsJsonAsync("/commutes", Request(start: "07:45", end: "08:15"));
+
+        var starts = (await alice.GetFromJsonAsync<List<CommuteResponse>>("/commutes"))!.Select(c => c.WindowStart);
+        Assert.Equal([new TimeOnly(7, 45), new TimeOnly(17, 0)], starts);
     }
 
     [Fact]

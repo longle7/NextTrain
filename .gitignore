@@ -15,3 +15,7 @@ TestResults/
 # Tool state
 .claude/
 .DS_Store
+
+# Local SQLite databases (the API's, and the tests')
+*.db
+*.db-journal

@@ -100,7 +100,7 @@ public class DelayNotifierTests
             db.SaveChanges();
         }
         var services = new ServiceCollection()
-            .AddDbContext<NextTrainDbContext>(options => options.UseSqlServer(TestDb.ConnectionString))
+            .AddDbContext<NextTrainDbContext>(options => options.UseSqlite(TestDb.ConnectionString))
             .AddSingleton<IMbtaClient>(_mbta)
             .BuildServiceProvider();
         return new DelayNotifier(services.GetRequiredService<IServiceScopeFactory>(), _apns, NullLogger<DelayNotifier>.Instance);
