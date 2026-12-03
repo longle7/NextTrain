@@ -32,6 +32,8 @@ var builder = WebApplication.CreateBuilder(args);
 // Database: EF Core over SQLite, one file. One NextTrainDbContext per request ("scoped").
 // In production the file sits on an Azure Files share mounted at /data (appsettings.Production.json), so it outlives
 // deploys; that replaced Azure SQL, which was over half the bill. One writer only, like the API itself (one replica).
+// ponytail: the share is mounted with nobrl (SQLite's locks fail over SMB), so nothing stops two replicas writing at once;
+// a deploy overlaps old and new for seconds, and writes are rare. Move to a database server if writes or replicas grow.
 builder.Services.AddDbContext<NextTrainDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("Sqlite")));
 
