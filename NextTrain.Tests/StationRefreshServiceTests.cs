@@ -35,7 +35,7 @@ public class StationRefreshServiceTests
         var importer = new FakeImporter { Fail = fail };
         var services = new ServiceCollection()
             .AddScoped<IStationImportService>(_ => importer)
-            .AddDbContext<NextTrainDbContext>(options => options.UseSqlServer(TestDb.ConnectionString))
+            .AddDbContext<NextTrainDbContext>(options => options.UseSqlite(TestDb.ConnectionString))
             .BuildServiceProvider();
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Stations:RefreshHours"] = refreshHours })

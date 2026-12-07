@@ -4,7 +4,7 @@ using NextTrain.Api.Data;
 namespace NextTrain.Api.Services
 {
     /// <summary>
-    /// GET /health reports Unhealthy (503) when SQL Server can't be reached, so a host can restart or stop routing to us.
+    /// GET /health reports Unhealthy (503) when the database can't be opened, so a host can restart or stop routing to us.
     /// </summary>
     public class DatabaseHealthCheck : IHealthCheck
     {
