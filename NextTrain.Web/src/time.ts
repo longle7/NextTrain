@@ -37,8 +37,8 @@ export function secondsAgo(date: Date, now: Date): number {
   return Math.max(0, Math.round((now.getTime() - date.getTime()) / 1000))
 }
 
-/** Live times refresh every 10 seconds (20 in Home's Near you); older than this, something is wrong (offline, MBTA down). */
-export const STALE_AFTER_SECONDS = 30
+/** Live times refresh every 30 seconds; older than this, a refresh was missed (offline, MBTA down). */
+export const STALE_AFTER_SECONDS = 60
 
 /** "45s ago" or "3 min ago". */
 export const agoLabel = (seconds: number) => (seconds < 60 ? `${seconds}s ago` : `${Math.floor(seconds / 60)} min ago`)
