@@ -98,7 +98,7 @@ public class BusImportTests
     }
 
     [Fact]
-    public async Task Reimport_DropsStopsMbtaNoLongerLists_ButKeepsOnesACommuteUses_AndClearsSubwayBuses()
+    public async Task Reimport_DropsStopsMbtaNoLongerLists_ButKeepsOnesACommuteUsesAsRetired_AndClearsSubwayBuses()
     {
         using var db = TestDb.CreateClean();
         var mbta = Mbta();
@@ -113,13 +113,18 @@ public class BusImportTests
         mbta.StopsByRouteDirection[("1", 1)] = new() { Stop("63", "Washington St @ Ruggles St"), Stop("place-nubn", "Nubian") };
         await new StationImportService(mbta, db).ImportStationsAsync();
 
-        Assert.True(await db.Stations.AnyAsync(s => s.MbtaStopId == "1000"));   // a commute uses it: kept
+        Assert.True((await db.Stations.SingleAsync(s => s.MbtaStopId == "1000")).Retired); // a commute uses it: kept, retired
+        Assert.False((await db.Stations.SingleAsync(s => s.MbtaStopId == "1")).Retired);
         Assert.Null((await db.Stations.SingleAsync(s => s.MbtaStopId == "place-sstat")).BusRoutes);
         Assert.Equal("Red", (await db.Stations.SingleAsync(s => s.MbtaStopId == "place-sstat")).RouteId);
 
         mbta.StopsByRouteDirection[("1", 0)] = new() { Stop("place-nubn", "Nubian") }; // stop "1" closes
         await new StationImportService(mbta, db).ImportStationsAsync();
         Assert.False(await db.Stations.AnyAsync(s => s.MbtaStopId == "1"));
+
+        mbta.StopsByRouteDirection[("10", 0)] = new() { Stop("1000", "Andrew Square") }; // route 10 is back
+        await new StationImportService(mbta, db).ImportStationsAsync();
+        Assert.False((await db.Stations.SingleAsync(s => s.MbtaStopId == "1000")).Retired);
     }
 
     [Fact]

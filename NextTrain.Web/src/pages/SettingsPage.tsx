@@ -6,7 +6,7 @@ import { analyticsBlocked, forgetAnalyticsChoice, setAnalyticsChoice, useAnalyti
 import { forgetRemembered, writeKey } from '../cache'
 import { api, commutePredictionsPath, forgetUserId, getRoutes, type Commute, type Prediction } from '../api'
 import { GET_STARTED_KEY, sortCommutes } from '../commutes'
-import { Card, dangerButton, primaryButton } from '../components'
+import { Card, dangerButton, primaryButton, Switch } from '../components'
 import { rememberLocation } from '../geo'
 import { legalPages } from '../legal'
 import { endLiveActivities, liveActivitiesAvailable, liveActivityDetails, showLiveActivity, updateWidget } from '../liveActivity'
@@ -231,28 +231,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="px-1 text-sm font-semibold text-neutral-500 uppercase">{title}</h2>
       {children}
     </section>
-  )
-}
-
-function Switch({ on, disabled, labelledBy, describedBy, onClick }: {
-  on: boolean
-  disabled: boolean
-  labelledBy: string
-  describedBy: string
-  onClick: () => void
-}) {
-  return (
-    <button
-      role="switch"
-      aria-checked={on}
-      aria-labelledby={labelledBy}
-      aria-describedby={describedBy}
-      disabled={disabled}
-      onClick={onClick}
-      className={`relative h-8 w-13 shrink-0 rounded-full transition disabled:opacity-50 ${on ? 'bg-green-600' : 'bg-neutral-300 dark:bg-neutral-700'}`}
-    >
-      <span className={`absolute top-1 left-1 size-6 rounded-full bg-white shadow transition ${on ? 'translate-x-5' : ''}`} />
-    </button>
   )
 }
 
