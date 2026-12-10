@@ -823,7 +823,7 @@ function MapKey({ bus }: { bus: boolean }) {
         )}
         {item(<span aria-hidden className="size-3 rounded-full border-2 border-white bg-blue-600 shadow-sm" />, 'You')}
       </ul>
-      <p>Updates every 10 seconds. Tap {bus ? 'a bus or a stop' : 'a train or a station'} for more.</p>
+      <p>Updates every {(bus ? BUS_VEHICLES_REFRESH_MS : REFRESH_MS) / 1000} seconds. Tap {bus ? 'a bus or a stop' : 'a train or a station'} for more.</p>
     </div>
   )
 }

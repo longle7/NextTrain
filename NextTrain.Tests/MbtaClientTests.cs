@@ -50,6 +50,25 @@ public class MbtaClientTests
             Uri.UnescapeDataString(handler.Urls[0]));
     }
 
+    [Fact]
+    public async Task GetScheduleDtosAsync_KeepsTheTripAndArrival_AtTheLastStop()
+    {
+        // Alewife as MBTA's /schedules sends it: arrivals only, no boarding.
+        const string json = """
+            {"data":[{"attributes":{"arrival_time":"2026-12-10T23:32:00-05:00","departure_time":null,"direction_id":1,"pickup_type":1},
+              "relationships":{"added_routes":{"data":[]},"route":{"data":{"id":"Red","type":"route"}},"trip":{"data":{"id":"77871241","type":"trip"}}}}]}
+            """;
+        var handler = new StubHandler(json);
+        var client = new MbtaClient(new HttpClient(handler), new ConfigurationBuilder().Build(), new MemoryCache(new MemoryCacheOptions()));
+
+        var s = Assert.Single(await client.GetScheduleDtosAsync("place-alfcl", "Red"));
+
+        Assert.Equal(DateTimeOffset.Parse("2026-12-11T04:32:00Z"), s.Attributes.ArrivalTime);
+        Assert.Null(s.Attributes.DepartureTime);
+        Assert.Equal((1, "77871241"), (s.Attributes.PickupType, s.Relationships.Trip.Data.Id));
+        Assert.Contains("fields[schedule]=arrival_time,departure_time,direction_id,pickup_type", Uri.UnescapeDataString(handler.Urls[0]));
+    }
+
     // Answers once told to: with `json`, or a 503 when it's null. Counts requests.
     private class GateHandler(string? json) : HttpMessageHandler
     {

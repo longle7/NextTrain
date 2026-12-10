@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { findRoute, getBusStops, getRoutes, getStations, getTrips, ROUTES, type Route, type Station, type TripOption } from '../api'
+import { tripCommutePath } from '../commutes'
 import { Card, LineBadge, linkButton, SearchInput, secondaryButton, Status, StopName } from '../components'
 import { currentPosition, locationAllowed, locationErrorMessage, locationRemembered, tripStops, tripStopsParam } from '../geo'
 import { placeOf, preparePlaces, suggestPlaces, type Place, type Suggestion } from '../places'
@@ -49,7 +50,8 @@ export default function TripPage() {
   const near = (place: Place | undefined) => (place && stations.data && busStops.data ? tripStops(stations.data, busStops.data, place) : undefined)
   const fromStops = near(from)
   const toStops = near(to)
-  const path = fromStops?.length && toStops?.length ? `/trips?from=${tripStopsParam(fromStops)}&to=${tripStopsParam(toStops)}` : ''
+  // schedules=true: late at night, or for an infrequent bus, rides nothing live covers come from the timetable.
+  const path = fromStops?.length && toStops?.length ? `/trips?from=${tripStopsParam(fromStops)}&to=${tripStopsParam(toStops)}&schedules=true` : ''
   const trips = usePolling(() => (path ? getTrips(path) : Promise.resolve(undefined)), path || 'no-trip', REFRESH_MS, {
     remember: false, // old times and advice mislead
   })
@@ -84,7 +86,7 @@ export default function TripPage() {
           {noStops
             ? `No T stations or bus stops within a 12-minute walk of ${noStops.name}.`
             : trips.data?.length === 0
-              ? 'No train or bus with at most one change has live times for this trip right now. Try again in a minute.'
+              ? 'No train or bus with at most one change has times for this trip right now. Try again in a minute.'
               : ''}
         </p>
         <ul className="space-y-3">
@@ -213,7 +215,7 @@ function TripCard({ trip, routes, from, stops }: { trip: TripOption; routes: Rou
         <Step badge={<LineBadge routeId={first.routeId} routes={routes} />}>
           Board at <StopName station={first.from} className="font-bold" />, {clock(first.departure)}
           <span className="block text-sm text-neutral-500">
-            {[toward(first) && `to ${toward(first)}`, `${trip.walkToFirst} min walk`].filter(Boolean).join(' · ')}
+            {[toward(first) && `to ${toward(first)}`, first.scheduled && 'Scheduled', `${trip.walkToFirst} min walk`].filter(Boolean).join(' · ')}
           </span>
         </Step>
         {second && (
@@ -225,7 +227,11 @@ function TripCard({ trip, routes, from, stops }: { trip: TripOption; routes: Rou
               </>
             )}
             , {clock(second.departure)}
-            {toward(second) && <span className="block text-sm text-neutral-500">to {toward(second)}</span>}
+            {(toward(second) || second.scheduled) && (
+              <span className="block text-sm text-neutral-500">
+                {[toward(second) && `to ${toward(second)}`, second.scheduled && 'Scheduled'].filter(Boolean).join(' · ')}
+              </span>
+            )}
             {advice && (
               <span
                 className={`mt-1 block text-sm ${advice.tone === 'hurry' ? 'font-semibold text-amber-700 dark:text-amber-400' : advice.tone === 'calm' ? 'font-semibold text-green-700 dark:text-green-400' : 'text-neutral-600 dark:text-neutral-300'}`}
@@ -246,7 +252,7 @@ function TripCard({ trip, routes, from, stops }: { trip: TripOption; routes: Rou
             Walk there<span className="sr-only"> to {first.from.name} (opens Apple Maps)</span>
           </a>
         )}
-        <Link to={`/commutes/new?station=${encodeURIComponent(first.from.id)}&route=${encodeURIComponent(first.routeId)}`} className={`ml-auto ${linkButton}`}>
+        <Link to={tripCommutePath(trip)} className={`ml-auto ${linkButton}`}>
           Save as commute
         </Link>
       </div>

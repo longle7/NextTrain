@@ -82,16 +82,22 @@ namespace NextTrain.Api.Services
         public async Task<IReadOnlyList<MbtaScheduledDeparture>> GetSchedulesAsync(string mbtaStopId, string routeIds)
         {
             var now = DateTimeOffset.UtcNow;
-            var (date, from, to) = ScheduleWindow(now);
-            var payload = await GetCachedAsync<MbtaResponse<MbtaPredictionDto>>(
-                $"https://api-v3.mbta.com/schedules?filter[stop]={Uri.EscapeDataString(mbtaStopId)}" +
-                $"&filter[route]={Uri.EscapeDataString(routeIds)}&filter[date]={date}&filter[min_time]={from}&filter[max_time]={to}" +
-                "&sort=departure_time&fields[schedule]=departure_time,direction_id,pickup_type", ScheduleCacheDuration);
-            return payload.Data
+            return (await GetScheduleDtosAsync(mbtaStopId, routeIds))
                 // The window starts up to 10 minutes ago: only trips still to come.
                 .Where(s => s.Attributes.DepartureTime >= now && s.Attributes.PickupType != 1)
                 .Select(s => new MbtaScheduledDeparture(s.Relationships.Route.Data.Id, s.Attributes.DirectionId, s.Attributes.DepartureTime!.Value))
                 .ToList();
+        }
+
+        // Arrival times too: a trip planned from the timetable needs when the trip reaches a later stop (or the last).
+        public async Task<IReadOnlyList<MbtaPredictionDto>> GetScheduleDtosAsync(string mbtaStopId, string routeIds)
+        {
+            var (date, from, to) = ScheduleWindow(DateTimeOffset.UtcNow);
+            var payload = await GetCachedAsync<MbtaResponse<MbtaPredictionDto>>(
+                $"https://api-v3.mbta.com/schedules?filter[stop]={Uri.EscapeDataString(mbtaStopId)}" +
+                $"&filter[route]={Uri.EscapeDataString(routeIds)}&filter[date]={date}&filter[min_time]={from}&filter[max_time]={to}" +
+                "&sort=departure_time&fields[schedule]=arrival_time,departure_time,direction_id,pickup_type", ScheduleCacheDuration);
+            return payload.Data;
         }
 
         /// <summary>

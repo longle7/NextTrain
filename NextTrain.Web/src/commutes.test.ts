@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commuteTiming, daysLabel, getStartedDue, liveActivityEnd, sortCommutes, stepNumbers, timingLabel } from './commutes'
+import { commuteTiming, daysLabel, getStartedDue, liveActivityEnd, sortCommutes, stepNumbers, timingLabel, tripCommutePath } from './commutes'
 
 // Tuesday 29 Sep 2026, 7:50 AM device time.
 const now = new Date(2026, 8, 29, 7, 50)
@@ -82,5 +82,29 @@ describe('getStartedDue', () => {
     expect(getStartedDue('1|2026-10-17', '2026-10-18')).toBe('2|2026-10-18')
     expect(getStartedDue('2|2026-10-18', '2026-10-21')).toBe('3|2026-10-21') // the days needn't be in a row
     expect(getStartedDue('3|2026-10-21', '2026-10-22')).toBeUndefined() // never a fourth time
+  })
+})
+
+describe('tripCommutePath', () => {
+  const leg = (routeId: string, directionId: number, from: string, to: string, departure: string) => ({
+    routeId, directionId, from: { id: from, name: from }, to: { id: to, name: to }, departure, arrival: departure,
+  })
+  const trip = (...legs: ReturnType<typeof leg>[]) => ({
+    arrival: '', leaveIn: 0, startAdvice: 'NoRush' as const, transferAdvice: null, walkToFirst: 4, walkFromLast: 2, legs,
+  })
+
+  it.each([
+    [
+      'one ride keeps only the first stop, line, way and start',
+      trip(leg('Green-B', 1, 'place-kencl', 'place-gover', '2026-10-10T08:06:00-04:00')),
+      '/commutes/new?station=place-kencl&route=Green-B&direction=1&start=08%3A06',
+    ],
+    [
+      'a change adds where it is and the second ride, and the start is Boston time',
+      trip(leg('43', 0, '43a', 'B1', '2026-10-10T22:03:00Z'), leg('Red', 0, 'place-pktrm', 'place-sstat', '2026-10-10T22:14:00Z')),
+      '/commutes/new?station=43a&route=43&direction=0&transferStation=place-pktrm&transferRoute=Red&transferDirection=0&start=18%3A03',
+    ],
+  ])('%s', (_, t, path) => {
+    expect(tripCommutePath(t)).toBe(path)
   })
 })
