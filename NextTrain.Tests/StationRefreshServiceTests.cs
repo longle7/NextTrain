@@ -24,13 +24,24 @@ public class StationRefreshServiceTests
         }
     }
 
-    // With an empty Stations table, unless `withStations`.
-    private static (StationRefreshService Service, FakeImporter Importer) Create(string refreshHours, bool fail = false, bool withStations = false)
+    private static readonly DateTimeOffset Now = new(2026, 10, 10, 12, 0, 0, TimeSpan.FromHours(-4));
+
+    private static readonly string Marker = StationRefreshService.ImportedMarker(TestDb.Open());
+
+    // With an empty Stations table, unless `withStations`; never imported, unless `importedAgo`.
+    private static (StationRefreshService Service, FakeImporter Importer) Create(string refreshHours, bool fail = false,
+        bool withStations = false, TimeSpan? importedAgo = null)
     {
         using (var db = TestDb.CreateClean())
         {
             if (withStations) db.Stations.Add(new Station { MbtaStopId = "place-alfcl", Name = "Alewife", RouteId = "Red" });
             db.SaveChanges();
+        }
+        File.Delete(Marker);
+        if (importedAgo is { } ago)
+        {
+            File.WriteAllBytes(Marker, []);
+            File.SetLastWriteTimeUtc(Marker, (Now - ago).UtcDateTime);
         }
         var importer = new FakeImporter { Fail = fail };
         var services = new ServiceCollection()
@@ -40,7 +51,7 @@ public class StationRefreshServiceTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Stations:RefreshHours"] = refreshHours })
             .Build();
-        return (new StationRefreshService(services.GetRequiredService<IServiceScopeFactory>(), configuration,
+        return (new StationRefreshService(services.GetRequiredService<IServiceScopeFactory>(), new FixedClock(Now), configuration,
             NullLogger<StationRefreshService>.Instance), importer);
     }
 
@@ -55,6 +66,19 @@ public class StationRefreshServiceTests
         var (service, importer) = Create("24");
 
         await service.StartAsync(CancellationToken.None);
+        await WaitFor(() => File.GetLastWriteTimeUtc(Marker) == Now.UtcDateTime);
+        await service.StopAsync(CancellationToken.None);
+
+        Assert.Equal(1, importer.Imports);
+        Assert.Equal(Now.UtcDateTime, File.GetLastWriteTimeUtc(Marker)); // the next wake-up knows it's done
+    }
+
+    [Fact]
+    public async Task ImportsOnStartup_WhenTheLastImportIsADayOld()
+    {
+        var (service, importer) = Create("24", withStations: true, importedAgo: TimeSpan.FromHours(25));
+
+        await service.StartAsync(CancellationToken.None);
         await WaitFor(() => importer.Imports > 0);
         await service.StopAsync(CancellationToken.None);
 
@@ -62,16 +86,41 @@ public class StationRefreshServiceTests
     }
 
     [Fact]
-    public async Task WithStationsAlready_WaitsBeforeImporting()
+    public async Task ImportsOnStartup_WhenStationsExistButNoImportWasRecorded()
     {
-        // A restart (a deploy, a visitor waking it overnight) shouldn't import at once: the database has stations.
+        // The first start after this change: stations from before, no marker yet.
         var (service, importer) = Create("24", withStations: true);
+
+        await service.StartAsync(CancellationToken.None);
+        await WaitFor(() => importer.Imports > 0);
+        await service.StopAsync(CancellationToken.None);
+
+        Assert.Equal(1, importer.Imports);
+    }
+
+    [Fact]
+    public async Task WithARecentImport_SkipsIt()
+    {
+        // A wake-up from scale-to-zero (a visitor, the uptime check) an hour after the last import costs no MBTA calls.
+        var (service, importer) = Create("24", withStations: true, importedAgo: TimeSpan.FromHours(1));
 
         await service.StartAsync(CancellationToken.None);
         await Task.Delay(500);
         await service.StopAsync(CancellationToken.None);
 
         Assert.Equal(0, importer.Imports);
+    }
+
+    [Fact]
+    public async Task WithARecentImport_StillFillsAnEmptyDatabase()
+    {
+        var (service, importer) = Create("24", importedAgo: TimeSpan.FromHours(1));
+
+        await service.StartAsync(CancellationToken.None);
+        await WaitFor(() => importer.Imports > 0);
+        await service.StopAsync(CancellationToken.None);
+
+        Assert.Equal(1, importer.Imports);
     }
 
     [Fact]
@@ -83,6 +132,7 @@ public class StationRefreshServiceTests
         await WaitFor(() => importer.Imports > 0);
 
         Assert.False(service.ExecuteTask!.IsCompleted); // still waiting to retry, not crashed
+        Assert.False(File.Exists(Marker)); // so the next start tries again
         await service.StopAsync(CancellationToken.None);
     }
 
