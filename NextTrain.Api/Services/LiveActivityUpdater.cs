@@ -53,7 +53,8 @@ namespace NextTrain.Api.Services
             var db = scope.ServiceProvider.GetRequiredService<NextTrainDbContext>();
             var mbta = scope.ServiceProvider.GetRequiredService<IMbtaClient>();
 
-            var activities = await db.LiveActivityTokens.ToListAsync(cancellationToken);
+            // Untracked: nothing here edits a token, and Remove below attaches the ones it deletes.
+            var activities = await db.LiveActivityTokens.AsNoTracking().ToListAsync(cancellationToken);
             if (activities.Count == 0) return;
 
             // Their commutes, all in one query.

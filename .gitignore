@@ -19,3 +19,4 @@ TestResults/
 # Local SQLite databases (the API's, and the tests')
 *.db
 *.db-journal
+*.db.stations-imported

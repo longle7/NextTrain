@@ -40,7 +40,9 @@ builder.Services.AddDbContext<NextTrainDbContext>(options =>
 // MBTA client: an HttpClient that gives up after 10 seconds and retries brief failures (5xx, 408, network)
 // twice with a short backoff. 429 "too many requests" isn't retried: the in-memory cache keeps us under the limit.
 builder.Services.AddMemoryCache();
+// Asks for gzip/brotli: MBTA's JSON is 5-14x smaller on the wire.
 builder.Services.AddHttpClient<IMbtaClient, MbtaClient>(client => client.Timeout = TimeSpan.FromSeconds(10))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All })
     .AddTransientHttpErrorPolicy(policy =>
         policy.WaitAndRetryAsync(2, attempt => TimeSpan.FromMilliseconds(300 * attempt)));
 
