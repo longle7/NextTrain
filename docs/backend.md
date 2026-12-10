@@ -54,6 +54,7 @@ Vehicles, alerts, routes, and shapes work the same way. Each is a thin controlle
 - The app registers its Apple push token with `PUT /me/push-token` (one phone per user ID); `DELETE /me/push-token` and `DELETE /me` remove it.
 - `DelayNotifier` is a background job. Every minute it finds the commutes that are on or start within 30 minutes (Boston time) of riders with a token, picks the major alerts on each one's line, station, and direction (the ones its Home card shows), and sends each rider each alert once through `ApnsSender`. `SentNotifications` remembers what went out for a week, so a restart doesn't repeat it.
 - It's off until `Apns:KeyId` and `Apns:PrivateKey` are set. A token Apple says is no longer valid (the app was deleted) is removed.
+- The API scales to zero when idle (about $0-1/month, mostly inside Azure's free grant, plus storage) and the first request wakes it in a few seconds. `DelayNotifier` and `LiveActivityUpdater` run only while it's awake, so a sleeping API sends no delay pushes or Live Activity updates: an accepted tradeoff for the cost.
 
 ## Caching at a glance
 

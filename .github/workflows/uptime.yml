@@ -1,14 +1,15 @@
 name: Uptime
 
-# Every 15 minutes during service hours: is NextTrain up for riders? Checks that the API is healthy (its database
-# answers), that it answers with routes (so MBTA is reachable through it), and that the website loads. A failed check
-# fails the run, and GitHub emails the repository owner about failed scheduled runs. Free for public repositories.
-# GitHub may start a scheduled run a few minutes late, and pauses schedules after 60 days without commits.
-# Not 06:00-09:59 UTC (about 2-6 AM Eastern, 1-5 AM in winter): the API may sleep then, and a check would only wake it.
+# Is NextTrain up for riders? Every 15 minutes the website must load. Every 3 hours in Boston's daytime the API must
+# be healthy (its database answers) and answer with routes (so MBTA is reachable through it). The API scales to zero
+# when idle and every check wakes it for minutes, so API checks stay rare. Running it by hand checks everything.
+# A failed check fails the run, and GitHub emails the repository owner about failed scheduled runs. Free for public
+# repositories. GitHub may start a scheduled run a few minutes late, and pauses schedules after 60 days without commits.
 
 on:
   schedule:
-    - cron: '*/15 0-5,10-23 * * *'
+    - cron: '*/15 * * * *'
+    - cron: '0 0,12,15,18,21 * * *' # 8 AM-8 PM Eastern in summer, 7 AM-7 PM in winter
   workflow_dispatch:
 
 permissions: {}
@@ -23,13 +24,16 @@ jobs:
     steps:
       # Retries ride out a blip (a container restarting, a slow cold start) so one hiccup doesn't page you.
       - name: API is healthy
+        if: github.event.schedule != '*/15 * * * *'
         run: curl --fail --silent --show-error --max-time 20 --retry 3 --retry-delay 20 --retry-all-errors "$API/health"
 
       - name: API answers with routes
+        if: github.event.schedule != '*/15 * * * *'
         run: |
           count=$(curl --fail --silent --show-error --max-time 30 --retry 3 --retry-delay 20 --retry-all-errors "$API/routes?type=all" | jq length)
           echo "$count routes"
           test "$count" -gt 100 || { echo "::error::The API answered with $count routes; expected 150+ (subway and bus)."; exit 1; }
 
       - name: Website loads
+        if: github.event.schedule != '0 0,12,15,18,21 * * *'
         run: curl --fail --silent --show-error --max-time 20 --retry 3 --retry-delay 20 --retry-all-errors --output /dev/null "$SITE/"

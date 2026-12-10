@@ -116,7 +116,7 @@ Merging to `main` deploys automatically once CI passes (`.github/workflows/deplo
 | Piece | Azure service | Cost |
 |---|---|---|
 | Web app | Static Web Apps (Free) | $0 |
-| API | Container Apps (Consumption, 0.25 vCPU / 0.5 GiB, 1 replica from 4:30 AM to 2 AM Eastern, at most 1: the delay notifier assumes one copy) running the root `Dockerfile`, image on ghcr.io | ~$4/month (the free monthly grant covers the first week or so) |
+| API | Container Apps (Consumption, 0.25 vCPU / 0.5 GiB, 0 replicas when idle, at most 1: the delay notifier assumes one copy) running the root `Dockerfile`, image on ghcr.io | ~$0-1/month (compute is mostly inside Azure's free monthly grant) |
 | Database | SQLite file `/data/nexttrain.db` on an Azure Files share (storage account `nexttrainstore`, share `data`) mounted into the API | a few cents |
 
 A $5/month budget on the resource group emails the subscription owner at 50%, 80%, and 100% of actual spend and at 100% forecast. Azure has no hard cap on pay-as-you-go spending, so the limits above (one replica, smallest size, a database that is just a file) are what keep the bill small.
@@ -125,7 +125,7 @@ Production settings live in Azure, never in the repo: the MBTA key, MapKit priva
 
 Database volume (set in Azure, not by the deploy): the share is mounted at `/data` with the `nobrl` mount option, because SQLite's file locks don't work over SMB otherwise; that is safe only because the API runs as one replica, the only process that opens the file. Back it up by downloading `nexttrain.db` from the share (Azure portal → storage account → File shares → `data`); stations re-import from MBTA by themselves, the rest is riders' commutes and push tokens.
 
-Scaling (set in Azure, not by the deploy): a `cron` rule keeps one API instance running from 4:30 AM to 2:00 AM Eastern (`America/New_York`, so daylight saving is handled), when people ride the T; delay notifications go out from that instance. Overnight it may scale to zero; the `http` rule wakes it for a visitor, which can take from seconds to minutes when Azure is short on capacity. Waking from zero during the day is what caused slow first loads before the schedule.
+Scaling (set in Azure, not by the deploy): scale-to-zero, min 0 and max 1 replicas with only the `http` rule. The API sleeps when nobody uses it, and the first request wakes it in a few seconds (longer when Azure is short on capacity); the ReadyToRun build and Development-only Swagger keep that start short. The tradeoff: delay notifications and Live Activity updates only go out while the API is awake, so a rider whose app is closed gets none while it sleeps. The uptime check (`.github/workflows/uptime.yml`) loads the website every 15 minutes but calls the API only every 3 hours in the daytime, since each call keeps it awake for minutes.
 
 Protection: the API limits each client IP to `RateLimit:PerMinute` requests (600 by default; the app uses about 20), answering 429 with `Retry-After` beyond that, so one runaway client can't run up the bill or use up the MBTA key. The website sends security headers from `NextTrain.Web/public/staticwebapp.config.json`: a Content-Security-Policy, no framing by other sites, and location allowed only for NextTrain itself. **If the API address (`API_URL`) or a third-party service changes, update the policy's `connect-src`/`script-src`**, or the site can't reach it.
 
