@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using NextTrain.Api.Services;
 
 namespace NextTrain.Api.Controllers
@@ -17,11 +18,14 @@ namespace NextTrain.Api.Controllers
         // Short, so a copied token is soon useless; MapKit fetches a new one on its own.
         public static readonly TimeSpan TokenLifetime = TimeSpan.FromMinutes(30);
 
+        // One signed token per origin is handed out this long, so it still has at least 5 minutes left when it arrives.
+        public static readonly TimeSpan TokenReuse = TimeSpan.FromMinutes(25);
+
         // GET /mapkit/token: a JWT as plain text, locked to the calling site (its Origin) so it only works there.
         // Only the app's own origins get one: the configured CORS origins, plus same-origin calls in Development
         // (the Vite proxy sends no Origin).
         [HttpGet("token")]
-        public IActionResult GetToken([FromServices] IConfiguration config, [FromServices] IWebHostEnvironment env)
+        public IActionResult GetToken([FromServices] IConfiguration config, [FromServices] IWebHostEnvironment env, [FromServices] IMemoryCache cache)
         {
             string? teamId = config["MapKit:TeamId"], keyId = config["MapKit:KeyId"], privateKey = config["MapKit:PrivateKey"];
             if (string.IsNullOrWhiteSpace(teamId) || string.IsNullOrWhiteSpace(keyId) || string.IsNullOrWhiteSpace(privateKey))
@@ -37,7 +41,13 @@ namespace NextTrain.Api.Controllers
             }
 
             Response.Headers.CacheControl = "no-store";
-            return Content(CreateToken(teamId, keyId, privateKey, origin, DateTimeOffset.UtcNow), "text/plain");
+            // Signing (and importing the key) on every map load is wasted work: reuse the origin's token.
+            var token = cache.GetOrCreate(("mapkit-token", origin), entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TokenReuse;
+                return CreateToken(teamId, keyId, privateKey, origin, DateTimeOffset.UtcNow);
+            })!;
+            return Content(token, "text/plain");
         }
 
         public static string CreateToken(string teamId, string keyId, string privateKeyPem, string? origin, DateTimeOffset now)

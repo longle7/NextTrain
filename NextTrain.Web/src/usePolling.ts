@@ -11,8 +11,9 @@ interface PollState<T> {
  * Calls `fetcher` now and every `intervalMs` (if given) while mounted and visible, or until `key` changes. A poll
  * whose data is younger than `intervalMs` (remembered from another page, or from before the app went away) waits
  * until it's due instead of fetching again at once. `key` names what's fetched and is where it's remembered, so it must be unique per request: use its API path.
- * Keeps the last good data when a refresh fails. With `remember` (the default), the last good data is also kept on
- * the device and shown at once on the next visit, even offline; `updatedAt` says how old it is.
+ * Keeps the last good data when a refresh fails, and waits twice as long before each retry (up to 5 minutes). With
+ * `remember` (the default), the last good data is also kept on the device and shown at once on the next visit, even
+ * offline; `updatedAt` says how old it is.
  */
 export function usePolling<T>(
   fetcher: () => Promise<T>,
@@ -29,34 +30,46 @@ export function usePolling<T>(
     let cancelled = false
     let at = state.updatedAt // when what's showing was fetched: remembered on the device, or nothing yet
     let timer: ReturnType<typeof setTimeout> | undefined
+    let failures = 0 // in a row: an MBTA outage shouldn't have every open screen retrying at full speed
     const load = () =>
       fetcher().then(
         (data) => {
           if (cancelled) return
+          failures = 0
           at = new Date()
           setState({ key, data, error: undefined, updatedAt: at })
           if (keep) remember(key, data)
         },
-        (error: Error) => !cancelled && setState((s) => ({ ...s, key, error })),
+        (error: Error) => {
+          if (cancelled) return
+          failures++
+          setState((s) => ({ ...s, key, error }))
+        },
       )
     // Loads unless what's showing is still fresh (another page fetched it moments ago, or the app was away only
     // briefly), then again when due. Never in the background: the next one waits for the app to be back on screen.
     const poll = () => {
       clearTimeout(timer)
+      const next = (ms: number) => {
+        clearTimeout(timer)
+        if (intervalMs && !cancelled) timer = setTimeout(() => !document.hidden && poll(), ms)
+      }
       const wait = dueIn(at, intervalMs)
-      if (wait === 0) load()
-      if (intervalMs) timer = setTimeout(() => !document.hidden && poll(), wait || intervalMs)
+      if (wait) next(wait)
+      else load().then(() => intervalMs && next(retryDelay(intervalMs, failures)))
     }
     poll()
     const onVisible = () => !document.hidden && intervalMs && poll()
     document.addEventListener('visibilitychange', onVisible)
-    // Back online (e.g. out of a tunnel): refetch everything, including one-off loads that failed while offline.
-    window.addEventListener('online', load)
+    // Back online (e.g. out of a tunnel): refetch what's due, including one-off loads that failed while offline. Through
+    // poll, so a connection that keeps dropping doesn't refetch fresh data each time it comes back.
+    const onOnline = () => !document.hidden && poll()
+    window.addEventListener('online', onOnline)
     return () => {
       cancelled = true
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('online', load)
+      window.removeEventListener('online', onOnline)
     }
     // fetcher is recreated every render, so `key` (not fetcher) identifies what is being fetched; `state` is read
     // once, for the age of what this key starts with.
@@ -75,6 +88,9 @@ export function dueIn(at: Date | undefined, intervalMs: number | undefined, now 
   const age = at ? now - at.getTime() : -1
   return intervalMs && age >= 0 && age < intervalMs ? intervalMs - age : 0
 }
+
+/** The wait before the next poll after `failures` failed loads in a row: doubling, up to 5 minutes (never below `intervalMs`). */
+export const retryDelay = (intervalMs: number, failures: number) => Math.max(intervalMs, Math.min(intervalMs * 2 ** failures, 5 * 60_000))
 
 /** The error worth a red box: only when there's nothing to show. With last-known data, pages say how old it is instead. */
 export const failure = <T,>(poll: PollState<T>) => (poll.data === undefined ? poll.error : undefined)

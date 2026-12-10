@@ -61,8 +61,9 @@ namespace NextTrain.Api.Controllers
             }
         }
 
-        // GET /stations/place-pktrm
+        // GET /stations/place-pktrm. A station's details change at most daily; phones may keep them 10 minutes.
         [HttpGet("{mbtaStopId}")]
+        [ResponseCache(Duration = 600)]
         public async Task<ActionResult<Station>> GetById(string mbtaStopId)
         {
             var station = await _lookup.GetByMbtaStopIdAsync(mbtaStopId);
@@ -75,6 +76,7 @@ namespace NextTrain.Api.Controllers
         // GET /stations/place-dwnxg/access: the station's elevator and escalator outages in effect now, elevators first.
         // A bus stop has none (it's at street level), so it's answered without asking MBTA.
         [HttpGet("{mbtaStopId}/access")]
+        [ResponseCache(Duration = 60)] // MbtaClient.AlertCacheDuration
         public async Task<ActionResult<IEnumerable<AlertResponse>>> GetAccessAlerts(string mbtaStopId, [FromServices] IMbtaClient mbta)
         {
             var station = await _lookup.GetByMbtaStopIdAsync(mbtaStopId);
@@ -90,8 +92,10 @@ namespace NextTrain.Api.Controllers
         // GET /stations/place-pktrm/predictions?route=Red&direction=0, ?bus=true to include its buses, and
         // ?schedules=true to fill in timetable times where nothing is predicted.
         // Flow: find the station in our database (404 if unknown) -> ask MBTA for its upcoming trains (cached
-        // 15 seconds) -> reshape, filter, and sort them for the app.
+        // 15 seconds) -> reshape, filter, and sort them for the app. Phones may keep the answer just as long; a 503 is
+        // no-store (MbtaUnavailableFilter overwrites this header).
         [HttpGet("{mbtaStopId}/predictions")]
+        [ResponseCache(Duration = 15)] // MbtaClient.PredictionCacheDuration
         public async Task<ActionResult<IEnumerable<PredictionResponse>>> GetPredictions(
             string mbtaStopId,
             [FromServices] IMbtaClient mbta,

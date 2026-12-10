@@ -36,6 +36,13 @@ namespace NextTrain.Api.Services
         // every request (each of which would try three times).
         public static readonly TimeSpan FailureCacheDuration = TimeSpan.FromSeconds(5);
 
+        // Only what MbtaAlertAttributesDto reads: MBTA also sends cause, lifecycle, banner, image and a dozen more.
+        private const string AlertFields =
+            "&fields[alert]=effect,severity,header,description,service_effect,timeframe,url,informed_entity,active_period";
+
+        // Patterns: only typicality. Trips: no attributes; their route and shape relationships still come.
+        private const string PatternFields = "&fields[route_pattern]=typicality&fields[trip]=";
+
         private static readonly TimeZoneInfo Boston = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
 
         // MBTA JSON uses snake_case (e.g., "arrival_time", "platform_code").
@@ -113,7 +120,8 @@ namespace NextTrain.Api.Services
         public Task<IReadOnlyList<MbtaRouteDto>> GetBusRoutesAsync() => GetRoutesAsync("3");
 
         private async Task<IReadOnlyList<MbtaRouteDto>> GetRoutesAsync(string types) =>
-            (await GetCachedAsync<MbtaResponse<MbtaRouteDto>>($"https://api-v3.mbta.com/routes?filter[type]={types}", RouteCacheDuration))
+            (await GetCachedAsync<MbtaResponse<MbtaRouteDto>>($"https://api-v3.mbta.com/routes?filter[type]={types}" +
+                "&fields[route]=long_name,short_name,type,color,text_color,direction_names,direction_destinations,sort_order", RouteCacheDuration))
                 .Data.OrderBy(r => r.Attributes.SortOrder).ToList();
 
         public Task<IReadOnlyList<MbtaVehicle>> GetSubwayVehiclesAsync() =>
@@ -162,7 +170,7 @@ namespace NextTrain.Api.Services
             var routeIds = string.Join(",", (await GetSubwayRoutesAsync()).Select(r => r.Id));
             var payload = await GetCachedAsync<MbtaIncludeResponseDto>(
                 $"https://api-v3.mbta.com/route_patterns?filter[route]={Uri.EscapeDataString(routeIds)}" +
-                "&filter[canonical]=true&filter[direction_id]=0&include=representative_trip.shape&fields[shape]=polyline",
+                "&filter[canonical]=true&filter[direction_id]=0&include=representative_trip.shape&fields[shape]=polyline" + PatternFields,
                 RouteCacheDuration);
 
             var polylines = payload.Included.Where(r => r.Type == "shape").ToDictionary(s => s.Id, s => s.Attributes.Polyline);
@@ -181,7 +189,7 @@ namespace NextTrain.Api.Services
             // share a shape; keep each once.
             var payload = await GetCachedAsync<MbtaIncludeResponseDto>(
                 $"https://api-v3.mbta.com/route_patterns?filter[route]={Uri.EscapeDataString(routeId)}" +
-                "&include=representative_trip.shape&fields[shape]=polyline",
+                "&include=representative_trip.shape&fields[shape]=polyline" + PatternFields,
                 RouteCacheDuration);
 
             var typical = payload.Data.Where(p => p.Attributes.Typicality == 1).Select(p => p.RelatedId("representative_trip")).ToHashSet();
@@ -197,7 +205,7 @@ namespace NextTrain.Api.Services
         public async Task<IReadOnlyList<MbtaAlertDto>> GetRouteAlertsAsync(string routeIds)
         {
             var payload = await GetCachedAsync<MbtaAlertsResponseDto>(
-                $"https://api-v3.mbta.com/alerts?filter[route]={Uri.EscapeDataString(routeIds)}&filter[datetime]=NOW", AlertCacheDuration);
+                $"https://api-v3.mbta.com/alerts?filter[route]={Uri.EscapeDataString(routeIds)}&filter[datetime]=NOW" + AlertFields, AlertCacheDuration);
             return payload.Data;
         }
 
@@ -205,7 +213,7 @@ namespace NextTrain.Api.Services
         {
             var scope = routeIds is null ? "filter[route_type]=0,1" : $"filter[route]={Uri.EscapeDataString(routeIds)}";
             var payload = await GetCachedAsync<MbtaAlertsResponseDto>(
-                $"https://api-v3.mbta.com/alerts?{scope}&filter[lifecycle]=UPCOMING,ONGOING_UPCOMING", AlertCacheDuration);
+                $"https://api-v3.mbta.com/alerts?{scope}&filter[lifecycle]=UPCOMING,ONGOING_UPCOMING" + AlertFields, AlertCacheDuration);
             return payload.Data;
         }
 
@@ -214,7 +222,7 @@ namespace NextTrain.Api.Services
             // Only these activities' alerts: the default (board, exit, ride) is what leaves elevators out elsewhere.
             var payload = await GetCachedAsync<MbtaAlertsResponseDto>(
                 $"https://api-v3.mbta.com/alerts?filter[stop]={Uri.EscapeDataString(mbtaStopId)}" +
-                "&filter[activity]=USING_WHEELCHAIR,USING_ESCALATOR&filter[datetime]=NOW&include=facilities", AlertCacheDuration);
+                "&filter[activity]=USING_WHEELCHAIR,USING_ESCALATOR&filter[datetime]=NOW&include=facilities&fields[facility]=short_name,type" + AlertFields, AlertCacheDuration);
 
             // MBTA's summary ("Alewife escalator unavailable") doesn't say which one; the facility does:
             // "Escalator 351: Main concourse to platform". (Same answer every time, so the cached copy can keep it.)
@@ -237,7 +245,7 @@ namespace NextTrain.Api.Services
         {
             // MBTA's default activity filter (board, exit, ride) leaves out elevator and escalator outages.
             var payload = await GetCachedAsync<MbtaAlertsResponseDto>(
-                "https://api-v3.mbta.com/alerts?filter[route_type]=0,1&filter[datetime]=NOW", AlertCacheDuration);
+                "https://api-v3.mbta.com/alerts?filter[route_type]=0,1&filter[datetime]=NOW" + AlertFields, AlertCacheDuration);
             return payload.Data;
         }
 
