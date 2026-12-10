@@ -9,6 +9,7 @@ import {
 import { readKey, writeKey } from '../cache'
 import { commuteTiming, daysLabel, GET_STARTED_KEY, getStartedDue, liveActivityEnd, sortCommutes, timingLabel, windowLabel } from '../commutes'
 import { Card, LineBadge, linkButton, primaryButton, SearchInput, secondaryButton, StationLink, Status, WarningIcon } from '../components'
+import { favorites } from '../favorites'
 import { currentPosition, locationAllowed, locationErrorMessage, locationRemembered, nearestStations, OUT_OF_AREA_MILES, walkLabel, type Point } from '../geo'
 import { endLiveActivities, liveActivityDetails, showLiveActivity, updateWidget, widgetCommutes } from '../liveActivity'
 import { TERMS_ACCEPTED, termsAccepted } from '../legal'
@@ -103,6 +104,7 @@ export default function HomePage() {
       ) : (
         <>
           <MyCommutes routes={routes.data} alerts={alerts.data} />
+          <Favorites stations={stations.data} busStops={busStops.data} routes={routes.data} alerts={alerts.data} />
           {stations.data ? (
             <Nearby stations={stations.data} busStops={busStops.data} routes={routes.data} alerts={alerts.data} />
           ) : (
@@ -332,6 +334,45 @@ function Nearby({ stations, busStops, routes, alerts }: {
           </button>
         </Card>
       )}
+    </section>
+  )
+}
+
+// Your favorites, read once: they only change on a station's page. Live times for the first three only, since each
+// one polls MBTA every few seconds.
+const FAVORITES_WITH_TIMES = 3
+
+function Favorites({ stations, busStops, routes, alerts }: {
+  stations: Station[] | undefined
+  busStops: Station[] | undefined
+  routes: Route[] | undefined
+  alerts: Alert[] | undefined
+}) {
+  const [list] = useState(favorites)
+  if (list.length === 0) return null
+  return (
+    <section className="space-y-2">
+      <h2 className="px-1 text-lg font-bold">Favorites</h2>
+      <ul className="space-y-2">
+        {list.map((favorite, i) => {
+          // Its badges and live times once the station lists load; just its name until then.
+          const station = stations?.find((s) => s.mbtaStopId === favorite.mbtaStopId) ?? busStops?.find((s) => s.mbtaStopId === favorite.mbtaStopId)
+          return (
+            <li key={favorite.mbtaStopId}>
+              {station ? (
+                <Card>
+                  <StationLink station={station} routes={routes} detail={towardLabel(station, routes) || undefined} />
+                  {i < FAVORITES_WITH_TIMES && <NextTrains station={station} routes={routes} alerts={alerts} />}
+                </Card>
+              ) : (
+                <Card to={`/stations/${encodeURIComponent(favorite.mbtaStopId)}`}>
+                  <span className="font-medium">{favorite.name}</span>
+                </Card>
+              )}
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }
