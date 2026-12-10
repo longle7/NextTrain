@@ -151,7 +151,22 @@ public class StationsEndpointTests : IDisposable
         var response = await _client.GetAsync("/stations/place-pktrm/predictions");
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        Assert.True(response.Headers.CacheControl?.NoStore); // never kept, even where the answer would be
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString()); // never kept, though the answer would be
+    }
+
+    // As long as MbtaClient keeps each answer, so a phone's refresh within that time doesn't wake the server.
+    [Theory]
+    [InlineData("/vehicles", 10)]
+    [InlineData("/alerts", 60)]
+    [InlineData("/alerts/upcoming", 60)]
+    [InlineData("/stations/place-pktrm", 600)]
+    [InlineData("/stations/place-pktrm/access", 60)]
+    [InlineData("/stations/place-pktrm/predictions", 15)]
+    public async Task LiveAnswers_PhonesMayKeepThemAsLongAsTheServerDoes(string url, int seconds)
+    {
+        var response = await _client.GetAsync(url);
+
+        Assert.Equal($"public, max-age={seconds}", response.Headers.CacheControl?.ToString());
     }
 
     [Fact]

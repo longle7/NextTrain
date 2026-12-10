@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { alertsFor, majorAlert } from '../alerts'
 import {
-  ALERTS_REFRESH_MS, api, ApiError, busRouteIds, getAlerts, getRoutes, isSubwayRoute, ROUTES, stationRouteIds, stopTitle, towardLabel,
+  ALERTS_REFRESH_MS, api, ApiError, busRouteIds, getAlerts, getRoutes, isSubwayRoute, PREDICTIONS_REFRESH_MS, ROUTES, stationRouteIds, stopTitle, towardLabel,
   type Alert, type Prediction, type Route, type Station,
 } from '../api'
 import { AccessibleIcon, AlertBanner, Card, LineBadge, LoadingText, NotFound, secondaryButton, Status } from '../components'
@@ -10,7 +10,6 @@ import { hasStreetView, showLookAround } from '../lookAround'
 import { agoLabel, clock, departureLabel, groupDepartures, noTrainsMessage, secondsAgo, STALE_AFTER_SECONDS } from '../time'
 import { failure, useNow, usePolling, useTitle } from '../usePolling'
 
-const REFRESH_MS = 10_000
 const ACCESS_REFRESH_MS = 5 * 60_000
 
 export default function StationPage() {
@@ -22,7 +21,7 @@ export default function StationPage() {
   // Its buses too: a station's bus routes, or everything at a bus stop. Timetable times fill in where nothing is
   // predicted (late at night, an infrequent bus).
   const predictionsPath = `${stationPath}/predictions?bus=true&schedules=true`
-  const predictions = usePolling(() => api<Prediction[]>(predictionsPath), predictionsPath, REFRESH_MS)
+  const predictions = usePolling(() => api<Prediction[]>(predictionsPath), predictionsPath, PREDICTIONS_REFRESH_MS)
 
   const busOnly = station.data?.routeId === ''
   // The subway's alerts, shared with Home and Lines; a bus-only stop's are all in its routes' bus alerts below.

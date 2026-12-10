@@ -49,7 +49,7 @@ namespace NextTrain.Api.Controllers
         [HttpGet]
         public async Task<IEnumerable<CommuteResponse>> GetAll([FromHeader(Name = "X-User-Id"), Required, MaxLength(100)] string userId)
         {
-            var commutes = await _db.UserCommutes
+            var commutes = await _db.UserCommutes.AsNoTracking()
                 .Include(c => c.Station)
                 .Include(c => c.TransferStation)
                 .Include(c => c.TransferFromStation)
@@ -63,7 +63,7 @@ namespace NextTrain.Api.Controllers
         [HttpGet("{id:int}")]
         public async Task<ActionResult<CommuteResponse>> GetById(int id, [FromHeader(Name = "X-User-Id"), Required, MaxLength(100)] string userId)
         {
-            var commute = await FindAsync(id, userId);
+            var commute = await FindAsync(id, userId, tracked: false); // read only
             return commute is null ? NotFound() : CommuteResponse.From(commute);
         }
 
@@ -132,8 +132,8 @@ namespace NextTrain.Api.Controllers
         }
 
         // Another user's commute is reported as 404, so IDs don't leak.
-        private Task<UserCommute?> FindAsync(int id, string userId) =>
-            _db.UserCommutes
+        private Task<UserCommute?> FindAsync(int id, string userId, bool tracked = true) =>
+            (tracked ? _db.UserCommutes : _db.UserCommutes.AsNoTracking())
                 .Include(c => c.Station)
                 .Include(c => c.TransferStation)
                 .Include(c => c.TransferFromStation)

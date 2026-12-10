@@ -16,7 +16,9 @@ namespace NextTrain.Api.Controllers
         // GET /alerts: every subway alert in effect now, most severe first. We send them all (one cached response
         // for everyone); the app picks the ones that match each line, station, and commute (see alerts.ts).
         // ?routes=1,741: those routes' alerts instead (bus detours, ...); there are too many bus alerts to send all.
+        // Phones may keep it as long as the server does (MbtaClient.AlertCacheDuration); a 503 stays no-store.
         [HttpGet]
+        [ResponseCache(Duration = 60)]
         public async Task<IEnumerable<AlertResponse>> GetAll(
             [FromServices] IMbtaClient mbta,
             [FromQuery, RegularExpression(StationRoutes.RouteIdListPattern)] string? routes)
@@ -31,6 +33,7 @@ namespace NextTrain.Api.Controllers
         // GET /alerts/upcoming: planned subway changes starting within two weeks (shuttles, closures, single tracking),
         // soonest first, each with when it starts and ends. ?routes=1,741: those routes' instead.
         [HttpGet("upcoming")]
+        [ResponseCache(Duration = 60)] // MbtaClient.AlertCacheDuration
         public async Task<IEnumerable<AlertResponse>> GetUpcoming(
             [FromServices] IMbtaClient mbta,
             [FromQuery, RegularExpression(StationRoutes.RouteIdListPattern)] string? routes)

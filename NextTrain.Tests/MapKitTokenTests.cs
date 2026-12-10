@@ -60,6 +60,19 @@ public class MapKitTokenTests : IDisposable
     }
 
     [Fact]
+    public async Task Token_IsSignedOnce_AndReusedPerOrigin()
+    {
+        using var app = _factory.CreateClient();
+        app.DefaultRequestHeaders.Add("Origin", "capacitor://localhost");
+        using var site = _factory.CreateClient();
+        site.DefaultRequestHeaders.Add("Origin", "https://localhost");
+        var first = await app.GetStringAsync("/mapkit/token");
+
+        Assert.Equal(first, await app.GetStringAsync("/mapkit/token"));
+        Assert.NotEqual(first, await site.GetStringAsync("/mapkit/token")); // locked to its own origin
+    }
+
+    [Fact]
     public async Task Token_IsRefused_ForOtherSites_AndWithoutAnOrigin()
     {
         using var client = _factory.CreateClient();
