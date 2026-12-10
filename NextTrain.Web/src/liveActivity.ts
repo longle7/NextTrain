@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
-import { api, API_URL, lineLabel, stopTitle, type Alert, type Commute, type Route } from './api'
+import { api, API_URL, findRoute, lineLabel, stopTitle, type Alert, type Commute, type Route } from './api'
 
 // The iPhone app's Live Activity: a commute's next trains on the Lock Screen and in the Dynamic Island.
 // The native side is ios/App/App/LiveActivityPlugin.swift; on the website every call does nothing.
@@ -29,6 +29,7 @@ export interface WidgetCommute {
   windowStart: string // "07:45:00", Boston time
   windowEnd: string
   activeDays: string // "Mon,Tue,Wed,Thu,Fri"
+  transfer?: string // the change of line, "OL at Downtown Crossing"; missing for one ride
 }
 
 interface LiveActivityPlugin {
@@ -110,6 +111,9 @@ export function widgetCommutes(commutes: Commute[], routes: Route[]): WidgetComm
     return {
       stopId: c.mbtaStopId, stationName, routeId: c.routeId, directionId: c.directionId, destination,
       lineName, lineColor, lineTextColor, windowStart: c.windowStart, windowEnd: c.windowEnd, activeDays: c.activeDays,
+      transfer: c.transferRouteId && c.transferStationName
+        ? `${lineLabel(c.transferRouteId, findRoute(routes, c.transferRouteId))} at ${c.transferStationName}`
+        : undefined,
     }
   })
 }
