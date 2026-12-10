@@ -6,6 +6,7 @@ import {
   type Alert, type Prediction, type Route, type Station,
 } from '../api'
 import { AccessibleIcon, AlertBanner, Card, LineBadge, LoadingText, NotFound, secondaryButton, Status } from '../components'
+import { isFavorite, toggleFavorite } from '../favorites'
 import { hasStreetView, showLookAround } from '../lookAround'
 import { agoLabel, clock, departureLabel, groupDepartures, noTrainsMessage, secondsAgo, STALE_AFTER_SECONDS } from '../time'
 import { failure, useNow, usePolling, useTitle } from '../usePolling'
@@ -58,11 +59,14 @@ export default function StationPage() {
   return (
     <>
       <div>
-        <h1 className="text-2xl font-bold">
-          {station.data?.name ?? <LoadingText className="h-7 w-48" />}
-          {/* Both sides of a street share a name: the landmark says which stop this is. */}
-          {station.data?.landmark && <span className="text-lg font-normal text-neutral-500 dark:text-neutral-400"> (near {station.data.landmark})</span>}
-        </h1>
+        <div className="flex items-start justify-between gap-2">
+          <h1 className="text-2xl font-bold">
+            {station.data?.name ?? <LoadingText className="h-7 w-48" />}
+            {/* Both sides of a street share a name: the landmark says which stop this is. */}
+            {station.data?.landmark && <span className="text-lg font-normal text-neutral-500 dark:text-neutral-400"> (near {station.data.landmark})</span>}
+          </h1>
+          {station.data && <FavoriteButton key={stopId} mbtaStopId={stopId} name={stopTitle(station.data.name, station.data.landmark)} />}
+        </div>
         <div className="mt-1 flex flex-wrap gap-1">
           {station.data &&
             [...stationRouteIds(station.data), ...busIds].map((id) => <LineBadge key={id} routeId={id} routes={routes.data} />)}
@@ -244,5 +248,22 @@ function StreetView({ station: { mbtaStopId, name, landmark, latitude, longitude
         </button>
       </dialog>
     </section>
+  )
+}
+
+// Keyed by stop, so moving to another stop reads its own state.
+function FavoriteButton({ mbtaStopId, name }: { mbtaStopId: string; name: string }) {
+  const [on, setOn] = useState(() => isFavorite(mbtaStopId))
+  return (
+    <button
+      onClick={() => setOn(toggleFavorite({ mbtaStopId, name }))}
+      aria-pressed={on}
+      aria-label={on ? 'Remove from favorites' : 'Add to favorites'}
+      className="-mt-1 -mr-2 flex size-11 shrink-0 items-center justify-center text-amber-500 active:opacity-60 dark:text-amber-400"
+    >
+      <svg viewBox="0 0 24 24" className={`size-6 stroke-current stroke-2 ${on ? 'fill-current' : 'fill-none'}`} strokeLinejoin="round" aria-hidden>
+        <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z" />
+      </svg>
+    </button>
   )
 }

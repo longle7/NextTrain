@@ -7,6 +7,7 @@ import { forgetRemembered, writeKey } from '../cache'
 import { api, commutePredictionsPath, forgetUserId, getRoutes, type Commute, type Prediction } from '../api'
 import { GET_STARTED_KEY, sortCommutes } from '../commutes'
 import { Card, dangerButton, primaryButton } from '../components'
+import { FAVORITES_KEY } from '../favorites'
 import { rememberLocation } from '../geo'
 import { legalPages } from '../legal'
 import { endLiveActivities, liveActivitiesAvailable, liveActivityDetails, showLiveActivity, updateWidget } from '../liveActivity'
@@ -34,6 +35,7 @@ export default function SettingsPage() {
       forgetAnalyticsChoice()
       forgetNotificationChoice()
       writeKey(GET_STARTED_KEY, null)
+      writeKey(FAVORITES_KEY, null)
       rememberLocation(false)
       void endLiveActivities()
       void updateWidget([]) // the Home Screen widget forgets them too
