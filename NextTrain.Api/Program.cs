@@ -139,9 +139,13 @@ builder.Services.AddRateLimiter(options =>
     };
 });
 
-// Swagger: interactive API docs at /swagger (Development only, see below).
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+// Swagger: interactive API docs at /swagger (Development only, see below). Not registered elsewhere, so production
+// starts a little faster when it wakes from zero.
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddEndpointsApiExplorer();
+    builder.Services.AddSwaggerGen();
+}
 
 var app = builder.Build();
 
