@@ -15,7 +15,8 @@ namespace NextTrain.Api.Controllers
     public class TripsController : ControllerBase
     {
         // GET /trips?from=1308:4,place-cool:7&to=place-gover:3: stop ID and minutes' walk, up to 8 stops each end.
-        // Up to 3 trips, earliest arrival first; none when nothing has live times. 10 a minute per IP (see Program.cs).
+        // Up to 3 trips, earliest arrival first; none when nothing has live times. ?schedules=true fills rides nothing
+        // live covers from the timetable (late at night). 10 a minute per IP (see Program.cs).
         [HttpGet]
         [EnableRateLimiting("trips")]
         public Task<List<TripOption>> Get(
@@ -23,8 +24,9 @@ namespace NextTrain.Api.Controllers
             [FromServices] StationLookupService lookup,
             [FromServices] TimeProvider clock,
             [FromQuery, Required, RegularExpression(StationRoutes.StopWalkListPattern)] string from,
-            [FromQuery, Required, RegularExpression(StationRoutes.StopWalkListPattern)] string to) =>
-            TripPlanner.PlanAsync(mbta, lookup, Walks(from), Walks(to), clock.GetUtcNow());
+            [FromQuery, Required, RegularExpression(StationRoutes.StopWalkListPattern)] string to,
+            [FromQuery] bool schedules = false) =>
+            TripPlanner.PlanAsync(mbta, lookup, Walks(from), Walks(to), clock.GetUtcNow(), schedules);
 
         // "1308:4,place-cool:7" -> { 1308: 4, place-cool: 7 }. A stop listed twice counts once.
         private static Dictionary<string, int> Walks(string stops) =>

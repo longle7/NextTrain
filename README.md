@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/longle7/NextTrain/actions/workflows/ci.yml/badge.svg)](https://github.com/longle7/NextTrain/actions/workflows/ci.yml)
 
-Real-time train times for Boston MBTA subway commuters: browse lines and stations, see live departures, and save commutes.
+Real-time times for Boston MBTA subway and bus riders: browse lines, stations, and stops, see live departures, plan trips, and save commutes. Commuter rail and ferry are out of scope.
 
 Built with .NET 10, ASP.NET Core, EF Core, and SQLite, with a React + TypeScript + Tailwind web app, using the [MBTA V3 API](https://api-v3.mbta.com).
 
@@ -10,10 +10,10 @@ Built with .NET 10, ASP.NET Core, EF Core, and SQLite, with a React + TypeScript
 
 Mobile-first, with a bottom tab bar like an iPhone app:
 
-- **Home**: your saved commutes (the one happening now shows live next-train times, and any service alert on it), station search, and the stations nearest you with walking distance.
-- **Lines**: each line's status ("Normal service", "Delays", "Suspension", ...), and its stations in line order, A-Z, or by ridership, with its alerts on top.
-- **Map**: every line, station, and live train with its direction of travel.
-- **Station**: service alerts that affect it, live departures by line and direction, and a button to save it as a commute.
+- **Home**: your saved commutes (the one happening now shows live next-train or next-bus times, and any service alert on it), station and stop search, "Where to?" trip planning, and the stations and bus stops nearest you with walking distance.
+- **Lines**: each line's status ("Normal service", "Delays", "Suspension", ...), and its stations in line order, A-Z, or by ridership, with its alerts on top; bus routes with their stops each way and live buses.
+- **Map**: every subway line, station, and live train, or one bus route's stops and live buses, with their direction of travel.
+- **Station**: service alerts that affect it, live departures (timetable times when nothing is predicted) by line and direction, and a button to save it as a commute.
 - **Settings** (gear icon): **Delete my data**, the analytics choice (website only), the Privacy Policy, Terms of Use, and Cookie Policy, report a problem, and version.
 - **Legal and consent**: `/privacy`, `/terms`, `/cookies`. Google Analytics runs only on the website, only when `GA_MEASUREMENT_ID` is set, and only after the visitor chooses Allow in the cookie notice; Global Privacy Control and Do Not Track mean no. See [docs/legal.md](docs/legal.md).
 
@@ -25,6 +25,13 @@ Commutes belong to an anonymous ID stored on the device (sent as `X-User-Id`) un
 |---|---|---|
 | GET | `/routes` | Subway lines with colors and direction destinations |
 | GET | `/routes/shapes` | Track of each line as Google encoded polylines (for the map) |
+| GET | `/routes/{routeId}/shapes` | One route's streets (or track), both directions, as encoded polylines |
+| GET | `/bus-stops` | Every bus stop with its `route:direction` pairs and landmark (cached an hour) |
+| GET | `/trips?from=1308:4,place-cool:7&to=place-gover:3&schedules=` | Up to 3 trips between stops near two places (stop ID: minutes' walk), at most one change; `schedules=true` fills from the timetable |
+| GET | `/connections?from=&route=&direction=&via=&toRoute=&toDirection=&minutes=&off=` | Which second-line train each of the next first-line trains makes at a transfer |
+| GET | `/alerts/upcoming?routes=` | Planned changes starting within two weeks, soonest first; subway, or the given routes |
+| GET | `/stations/{mbtaStopId}/access` | The station's elevator and escalator outages now, elevators first |
+| POST | `/client-errors` | Report an app error; body `{ "message", "stack?", "page?", "version?", "platform?" }`, logged as one warning |
 | GET | `/vehicles` | Live train positions, bearing, direction, and current/next stop |
 | GET | `/alerts` | Service alerts in effect now (delays, suspensions, station closures), most severe first |
 | GET | `/stations?route=Red&sort=line` | List stations, optionally by route; `sort` is `name` (default), `line` (order along the route), or `ridership` |
@@ -44,7 +51,7 @@ Commutes belong to an anonymous ID stored on the device (sent as `X-User-Id`) un
 | PUT | `/me/live-activity` | Keep this commute's Live Activity updated with the app closed; body `{ "commuteId": 7, "token": "<Live Activity push token>", "endsAt": <Unix seconds> }` |
 | DELETE | `/me/live-activity` | Stop updating it (the app ended it) |
 
-Routes: `Red`, `Mattapan`, `Orange`, `Blue`, `Green-B`, `Green-C`, `Green-D`, `Green-E`. Direction is `0` or `1`.
+Routes: `Red`, `Mattapan`, `Orange`, `Blue`, `Green-B`, `Green-C`, `Green-D`, `Green-E`, and buses by MBTA route ID (`1`; SL1 is `741`). Direction is `0` or `1`.
 
 Commute and `/me` endpoints require an `X-User-Id` header (placeholder until authentication is added). Example body:
 
@@ -143,4 +150,4 @@ The iPhone app wraps the web app with [Capacitor](https://capacitorjs.com); its 
 cd NextTrain.Web && VITE_API_URL=https://api.nexttrain.longledev.com npm run ios && npx cap open ios
 ```
 
-Ideas for later: Sign in with Apple (commutes across devices), and push notifications for commutes ("your train leaves in 5 min"), which would also give the app native value beyond the website (App Review guideline 4.2).
+Ideas for later: Sign in with Apple (commutes across devices).

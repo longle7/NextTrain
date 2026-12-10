@@ -26,6 +26,12 @@ public class FakeMbtaClient : IMbtaClient
         Task.FromResult<IReadOnlyList<MbtaScheduledDeparture>>(
             (SchedulesByStop.GetValueOrDefault(mbtaStopId) ?? new()).Where(s => routeIds.Split(',').Contains(s.RouteId)).ToList());
 
+    // Keyed by MBTA stop ID: the timetable as MBTA sends it (build entries with Prediction(...)).
+    public Dictionary<string, List<MbtaPredictionDto>> ScheduleDtosByStop { get; } = new();
+
+    public Task<IReadOnlyList<MbtaPredictionDto>> GetScheduleDtosAsync(string mbtaStopId, string routeIds) =>
+        Task.FromResult<IReadOnlyList<MbtaPredictionDto>>(ScheduleDtosByStop.GetValueOrDefault(mbtaStopId) ?? new());
+
     public List<MbtaRouteDto> Routes { get; } = new();
     public List<MbtaRouteDto> BusRoutes { get; } = new();
 

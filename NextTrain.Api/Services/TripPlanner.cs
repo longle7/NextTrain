@@ -14,9 +14,10 @@ namespace NextTrain.Api.Services
     ///      150 m of) a stop where a second ride goes on to an end stop.
     ///   4. A rough ranking (walking + stops ridden): only the best few get live times, to spare MBTA.
     ///   5. Live times (LegTimes): the train to walk to (ConnectionAdvice.StartAdvice), when it gets there, and the
-    ///      connection (ConnectionAdvice.Plan). The earliest arrivals win.
-    /// ponytail: live predictions only, at most one change, 8 stops per end; add schedules for late night and a second
-    /// change if trips come back empty.
+    ///      connection (ConnectionAdvice.Plan). The earliest arrivals win. With `schedules` (?schedules=true), a ride
+    ///      nothing live covers (late at night, an infrequent bus) takes the timetable's times, marked Scheduled.
+    /// ponytail: at most one change, 8 stops per end, and a ride is all live or all timetable; add a second change if
+    /// trips come back empty.
     /// </summary>
     public static class TripPlanner
     {
@@ -30,12 +31,13 @@ namespace NextTrain.Api.Services
         private const int ChangeWaitMinutes = 5;
 
         // How many trips get live times, and how many are shown.
-        // ponytail: up to 6 x 4 MBTA calls per request (cached 15 s, shared by URL, and by IP limited to 10 requests a minute);
-        // fewer candidates if the key's quota gets tight.
+        // ponytail: up to 6 x 4 MBTA calls per request (cached 15 s, shared by URL, and by IP limited to 10 requests a minute),
+        // as many again for the timetable with ?schedules=true (cached 10 minutes); fewer candidates if the key's quota gets tight.
         private const int Candidates = 6, Options = 3;
 
         public static async Task<List<TripOption>> PlanAsync(
-            IMbtaClient mbta, StationLookupService lookup, Dictionary<string, int> from, Dictionary<string, int> to, DateTimeOffset now)
+            IMbtaClient mbta, StationLookupService lookup, Dictionary<string, int> from, Dictionary<string, int> to, DateTimeOffset now,
+            bool schedules = false)
         {
             var stations = await lookup.GetByMbtaStopIdsAsync([.. from.Keys, .. to.Keys]);
             var ways = stations.Values.SelectMany(Ways).Distinct().ToList();
@@ -80,7 +82,7 @@ namespace NextTrain.Api.Services
                 TripStop.From(stations.GetValueOrDefault(s.Id) ?? new Station { MbtaStopId = s.Id, Name = stops[s.Way][s.Index].Attributes.Name });
 
             // The same stops by another route (Green Line branches share track) are the same trip: the earliest stays.
-            var options = await Task.WhenAll(best.Select(c => LiveAsync(mbta, c, StopAt, now)));
+            var options = await Task.WhenAll(best.Select(c => LiveAsync(mbta, c, StopAt, now, schedules)));
             return
             [
                 .. options.OfType<TripOption>()
@@ -91,30 +93,38 @@ namespace NextTrain.Api.Services
         }
 
         // Live times for one way there, or null if they don't line up (nothing predicted, or no connection yet).
-        private static async Task<TripOption?> LiveAsync(IMbtaClient mbta, Candidate c, Func<Stop, TripStop> stopAt, DateTimeOffset now)
+        private static async Task<TripOption?> LiveAsync(IMbtaClient mbta, Candidate c, Func<Stop, TripStop> stopAt, DateTimeOffset now, bool schedules)
         {
             var walk = TimeSpan.FromMinutes(c.Board.Walk);
             var getOff = c.Off ?? c.Alight;
-            var first = await LegTimes.RidesAsync(mbta, c.Board.Id, c.Board.Way.RouteId, c.Board.Way.DirectionId, getOff.Id, now + walk);
+            var (first, firstScheduled) = await RidesAsync(c.Board, getOff, now + walk);
             if (ConnectionAdvice.StartAdvice(first.Select(r => r.Departure), walk, now) is not { } start) return null;
             first = [.. first.SkipWhile(r => r.Departure < start.Departure)]; // from the one to catch
-            var legs = new List<TripLeg> { Leg(c.Board, getOff, first[0]) };
+            var legs = new List<TripLeg> { Leg(c.Board, getOff, first[0], firstScheduled) };
 
             ConnectionPlan? plan = null;
             if (c.On is not null)
             {
                 var change = TimeSpan.FromMinutes(c.ChangeMinutes);
-                var second = await LegTimes.RidesAsync(mbta, c.On.Id, c.Alight.Way.RouteId, c.Alight.Way.DirectionId, c.Alight.Id, first[0].Arrival + change);
+                var (second, secondScheduled) = await RidesAsync(c.On, c.Alight, first[0].Arrival + change);
                 plan = ConnectionAdvice.Plan(first, second.Select(r => r.Departure), change);
                 if (plan.Trains[0].Connection is not { } connection) return null;
-                legs.Add(Leg(c.On, c.Alight, second.First(r => r.Departure == connection)));
+                legs.Add(Leg(c.On, c.Alight, second.First(r => r.Departure == connection), secondScheduled));
             }
 
             return new TripOption(legs[^1].Arrival.AddMinutes(c.Alight.Walk), (int)(start.Departure - walk - now).TotalMinutes,
                 start.Advice, plan, c.Board.Walk, c.Alight.Walk, legs);
 
-            TripLeg Leg(Stop from, Stop to, (DateTimeOffset Departure, DateTimeOffset Arrival) ride) =>
-                new(from.Way.RouteId, from.Way.DirectionId, stopAt(from), stopAt(to), ride.Departure, ride.Arrival);
+            TripLeg Leg(Stop from, Stop to, (DateTimeOffset Departure, DateTimeOffset Arrival) ride, bool scheduled) =>
+                new(from.Way.RouteId, from.Way.DirectionId, stopAt(from), stopAt(to), ride.Departure, ride.Arrival, scheduled);
+
+            // Live times; with schedules, the timetable's when nothing live lines up. Never the two mixed in one ride.
+            async Task<(List<(DateTimeOffset Departure, DateTimeOffset Arrival)>, bool Scheduled)> RidesAsync(Stop from, Stop to, DateTimeOffset after)
+            {
+                var live = await LegTimes.RidesAsync(mbta, from.Id, from.Way.RouteId, from.Way.DirectionId, to.Id, after);
+                return live.Count > 0 || !schedules ? (live, false)
+                    : (await LegTimes.RidesAsync(mbta, from.Id, from.Way.RouteId, from.Way.DirectionId, to.Id, after, timetable: true), true);
+            }
         }
 
         // The best place to change from b's ride to a's: a later stop on the first that is, or is near, an earlier stop on
@@ -171,8 +181,10 @@ namespace NextTrain.Api.Services
     public record TripOption(
         DateTimeOffset Arrival, int LeaveIn, Advice StartAdvice, ConnectionPlan? TransferAdvice, int WalkToFirst, int WalkFromLast, IReadOnlyList<TripLeg> Legs);
 
-    // One ride: the train (or bus) to catch at From, and when it gets to To.
-    public record TripLeg(string RouteId, int DirectionId, TripStop From, TripStop To, DateTimeOffset Departure, DateTimeOffset Arrival);
+    // One ride: the train (or bus) to catch at From, and when it gets to To. Scheduled: timetable times, not live (only
+    // with ?schedules=true); left out of the JSON when false, so apps that don't ask get the same answer as before.
+    public record TripLeg(string RouteId, int DirectionId, TripStop From, TripStop To, DateTimeOffset Departure, DateTimeOffset Arrival,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Scheduled = false);
 
     // A stop as a trip shows it. Every leg's stops are made here. Landmark: a bus stop's "Taco Bell", left out where
     // there's none, so riders know which side of the street to stand on.

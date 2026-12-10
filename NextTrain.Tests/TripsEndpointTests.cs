@@ -88,8 +88,8 @@ public class TripsEndpointTests : IDisposable
     private static MbtaStopDto Stop(string id, double latitude, double longitude) =>
         new() { Id = id, Attributes = new() { Name = id, Latitude = latitude, Longitude = longitude } };
 
-    private async Task<List<TripOption>> Trips(string from, string to) =>
-        (await _client.GetFromJsonAsync<List<TripOption>>($"/trips?from={from}&to={to}"))!;
+    private async Task<List<TripOption>> Trips(string from, string to, string more = "") =>
+        (await _client.GetFromJsonAsync<List<TripOption>>($"/trips?from={from}&to={to}{more}"))!;
 
     private static string Clock(DateTimeOffset time) => time.ToOffset(TimeSpan.FromHours(-4)).ToString("HH:mm");
 
@@ -106,6 +106,30 @@ public class TripsEndpointTests : IDisposable
         Assert.Equal(("Green-B", 1, "place-kencl", "Kenmore", "place-gover", "Government Center", "12:06", "12:15"),
             (leg.RouteId, leg.DirectionId, leg.From.Id, leg.From.Name, leg.To.Id, leg.To.Name, Clock(leg.Departure), Clock(leg.Arrival)));
         Assert.Contains("\"startAdvice\":\"NoRush\"", json);
+        Assert.DoesNotContain("scheduled", json); // live times, as the 1.0 app gets them
+    }
+
+    [Fact]
+    public async Task Schedules_FillARideNothingLiveCovers_OnlyWhenAsked()
+    {
+        // Late at night: the Green Line is still predicted, the Red Line only in the timetable.
+        _mbta.PredictionsByStop["place-pktrm"].RemoveAll(p => p.Relationships.Route.Data.Id == "Red");
+        _mbta.PredictionsByStop.Remove("place-sstat");
+        _mbta.ScheduleDtosByStop["place-pktrm"] = [FakeMbtaClient.Prediction("Red", 0, At("12:10"), "s1"), FakeMbtaClient.Prediction("Red", 0, At("12:25"), "s2")];
+        _mbta.ScheduleDtosByStop["place-sstat"] =
+        [
+            FakeMbtaClient.Prediction("Red", 0, null, "s1", At("12:14")),
+            FakeMbtaClient.Prediction("Red", 0, null, "s2", At("12:29")),
+        ];
+
+        Assert.Empty(await Trips("place-kencl:4", "place-sstat:2"));
+        var json = await _client.GetStringAsync("/trips?from=place-kencl:4&to=place-sstat:2&schedules=true");
+        var trip = Assert.Single(await Trips("place-kencl:4", "place-sstat:2", "&schedules=true"));
+
+        // The live 12:06 Green Line reaches Park Street at 12:12; the timetable's next Red Line after that leaves 12:25.
+        Assert.Equal(new[] { ("Green-B", "12:06", "12:12", false), ("Red", "12:25", "12:29", true) },
+            trip.Legs.Select(l => (l.RouteId, Clock(l.Departure), Clock(l.Arrival), l.Scheduled)));
+        Assert.Contains("\"scheduled\":true", json);
     }
 
     [Fact]

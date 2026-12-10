@@ -20,6 +20,10 @@
         // Gets the timetable's departures at a station over the next few hours for the given routes, soonest first.
         Task<IReadOnlyList<MbtaScheduledDeparture>> GetSchedulesAsync(string mbtaStopId, string routeIds);
 
+        // The same timetable entries as MBTA sends them (trip and arrival time included), every stop of the window: past
+        // departures, the last stop's arrivals and stops with no boarding are left for the caller to filter.
+        Task<IReadOnlyList<MbtaPredictionDto>> GetScheduleDtosAsync(string mbtaStopId, string routeIds);
+
         // Gets subway routes (types 0 and 1) with colors and direction names, in MBTA sort order.
         Task<IReadOnlyList<MbtaRouteDto>> GetSubwayRoutesAsync();
 
