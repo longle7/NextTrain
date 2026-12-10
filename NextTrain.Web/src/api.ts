@@ -100,12 +100,17 @@ export interface Commute {
   transferFromStopId?: string
   transferFromStationName?: string
   stationLandmark?: string // the boarding stop's landmark, at a bus stop that has one ("Taco Bell")
+  label?: string // the rider's name for it ("Work"); absent when unnamed
+  alerts?: boolean // delay alerts for this commute: false when turned off, absent when on
+  stationRetired?: boolean // true when a stop it uses moved or closed (MBTA no longer lists it)
 }
 
+// label: '' clears the name; leaving label or alerts out keeps what's saved.
 export type CommuteInput = Pick<
   Commute,
   | 'mbtaStopId' | 'routeId' | 'directionId' | 'windowStart' | 'windowEnd' | 'activeDays'
   | 'transferStopId' | 'transferRouteId' | 'transferDirectionId' | 'transferMinutes' | 'transferFromStopId'
+  | 'label' | 'alerts'
 >
 
 /** Which second-line train each of the next first-line trains makes (GET /connections), and what that means. */

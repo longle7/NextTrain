@@ -171,6 +171,12 @@ namespace NextTrain.Api.Controllers
 
             var (transfer, transferFrom) = await TryTransferAsync(station, request);
 
+            var label = string.IsNullOrWhiteSpace(request.Label) ? null : request.Label.Trim();
+            if (label?.Length > 30)
+            {
+                ModelState.AddModelError(nameof(request.Label), "Label can be up to 30 characters.");
+            }
+
             if (!ModelState.IsValid)
             {
                 return false;
@@ -190,6 +196,9 @@ namespace NextTrain.Api.Controllers
             commute.TransferMinutes = transfer is null ? null : request.TransferMinutes ?? DefaultTransferMinutes;
             commute.TransferFromStation = transferFrom;
             commute.TransferFromStationId = transferFrom?.Id;
+            // Missing (apps before 1.5) leaves them as they are: an older app editing a commute keeps its name and alerts.
+            if (request.Label is not null) commute.Label = label;
+            commute.Alerts = request.Alerts ?? commute.Alerts;
             return true;
         }
 
@@ -248,7 +257,8 @@ namespace NextTrain.Api.Controllers
         }
     }
 
-    // The Transfer* fields are optional (see TryTransferAsync); apps before 1.3 never send them.
+    // The Transfer* fields are optional (see TryTransferAsync); apps before 1.3 never send them. Label and Alerts too:
+    // missing keeps what's saved (a new commute: no name, alerts on); an empty Label clears the name.
     public record CommuteRequest(
         [Required] string MbtaStopId,
         [Required] string RouteId,
@@ -260,11 +270,15 @@ namespace NextTrain.Api.Controllers
         [RegularExpression(StationRoutes.RouteIdPattern)] string? TransferRouteId = null,
         [Range(0, 1)] int? TransferDirectionId = null,
         [Range(1, 10)] int? TransferMinutes = null,
-        [MaxLength(50)] string? TransferFromStopId = null);
+        [MaxLength(50)] string? TransferFromStopId = null,
+        string? Label = null, // up to 30 characters once trimmed (TryApplyAsync)
+        bool? Alerts = null);
 
     // The Transfer* fields are left out of the JSON for a commute without one, so it reads exactly as before; so is
     // StationLandmark (a bus stop's "Taco Bell") where there's none, as at every subway station. TransferFrom* is where
     // the rider gets off when the change is a walk to another stop; absent when they change where they get off.
+    // Label, Alerts and StationRetired are written only when they say something (a name, alerts off, a stop MBTA
+    // dropped), so a commute saved by an app before 1.5 reads byte for byte as before.
     public record CommuteResponse(
         int Id,
         string MbtaStopId,
@@ -281,7 +295,10 @@ namespace NextTrain.Api.Controllers
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TransferMinutes = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StationLandmark = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TransferFromStopId = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TransferFromStationName = null)
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TransferFromStationName = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Alerts = null, // false or absent
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool StationRetired = false)
     {
         public static CommuteResponse From(UserCommute c) => new(
             c.Id,
@@ -299,6 +316,9 @@ namespace NextTrain.Api.Controllers
             c.TransferMinutes,
             c.Station.Landmark,
             c.TransferFromStation?.MbtaStopId,
-            c.TransferFromStation?.Name);
+            c.TransferFromStation?.Name,
+            c.Label,
+            c.Alerts ? null : false,
+            c.Station.Retired || c.TransferStation?.Retired == true || c.TransferFromStation?.Retired == true);
     }
 }

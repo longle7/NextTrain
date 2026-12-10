@@ -98,6 +98,30 @@ function timeOn(day: Date, time: string): Date {
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 
+/**
+ * What a link to /commutes/new fills in, e.g. from the map or the trip planner:
+ * ?station=&route=&direction=&transferStation=&transferRoute=&transferDirection=&start=HH:mm. The window is an hour
+ * from start, like the suggested one. Anything missing or malformed is left out, for the rider to pick.
+ */
+export function commutePrefill(params: URLSearchParams): Partial<Commute> {
+  const text = (name: string) => params.get(name) || undefined
+  const direction = (name: string) => (['0', '1'].includes(params.get(name) ?? '') ? Number(params.get(name)) : undefined)
+  const start = params.get('start') ?? ''
+  const [hours, minutes] = start.split(':')
+  return {
+    mbtaStopId: text('station'),
+    routeId: text('route'),
+    directionId: direction('direction'),
+    transferStopId: text('transferStation'),
+    transferRouteId: text('transferRoute'),
+    transferDirectionId: direction('transferDirection'),
+    ...(/^([01]\d|2[0-3]):[0-5]\d$/.test(start) && {
+      windowStart: start,
+      windowEnd: Number(hours) < 23 ? `${String(Number(hours) + 1).padStart(2, '0')}:${minutes}` : '23:59',
+    }),
+  }
+}
+
 // The commute form numbers its steps as shown; it skips "Which line?" and "Which way?" when there's only one choice.
 /** Numbers for the steps after the first, given whether each one shows (undefined for a hidden step). */
 export function stepNumbers(shown: boolean[]) {

@@ -45,6 +45,12 @@
         // Days of week this commute is active (e.g., "Mon,Tue,Wed,Thu,Fri").
         public string ActiveDays { get; set; } = "Mon,Tue,Wed,Thu,Fri";
 
+        // The rider's name for it ("Work"), up to 30 characters. Null when unnamed, as every commute before this was.
+        public string? Label { get; set; }
+
+        // Whether DelayNotifier pushes delay alerts for this commute. On unless the rider turns it off.
+        public bool Alerts { get; set; } = true;
+
         // Timestamps for auditing.
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAtUtc { get; set; }

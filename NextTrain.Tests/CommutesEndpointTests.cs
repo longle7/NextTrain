@@ -59,6 +59,64 @@ public class CommutesEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task OldAppCommute_ReadsExactlyAsBefore_WithNoNewKeys()
+    {
+        using var alice = ClientFor("alice");
+
+        // What apps before 1.5 send: no label, no alerts.
+        var oldShape = """{"mbtaStopId":"place-pktrm","routeId":"Red","directionId":0,"windowStart":"07:45:00","windowEnd":"08:15:00","activeDays":"Mon,Fri"}""";
+        var created = await alice.PostAsync("/commutes", new StringContent(oldShape, System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await created.Content.ReadFromJsonAsync<CommuteResponse>())!.Id;
+
+        Assert.Equal(
+            $$"""{"id":{{id}},"mbtaStopId":"place-pktrm","stationName":"Park Street","routeId":"Red","directionId":0,"windowStart":"07:45:00","windowEnd":"08:15:00","activeDays":"Mon,Fri"}""",
+            await alice.GetStringAsync($"/commutes/{id}"));
+    }
+
+    [Fact]
+    public async Task LabelAndAlerts_RoundTrip_AndAnOldAppsEditKeepsThem()
+    {
+        using var alice = ClientFor("alice");
+
+        var created = await alice.PostAsJsonAsync("/commutes", Request() with { Label = "  Work  ", Alerts = false });
+        var commute = (await created.Content.ReadFromJsonAsync<CommuteResponse>())!;
+        Assert.Equal(("Work", false), (commute.Label, commute.Alerts)); // trimmed
+
+        await alice.PutAsJsonAsync($"/commutes/{commute.Id}", Request(start: "08:00", end: "08:30")); // an older app: neither sent
+        var kept = await alice.GetFromJsonAsync<CommuteResponse>($"/commutes/{commute.Id}");
+        Assert.Equal(("Work", false, new TimeOnly(8, 0)), (kept!.Label, kept.Alerts, kept.WindowStart));
+
+        await alice.PutAsJsonAsync($"/commutes/{commute.Id}", Request() with { Label = " ", Alerts = true });
+        var cleared = await alice.GetFromJsonAsync<CommuteResponse>($"/commutes/{commute.Id}");
+        Assert.Equal((null, null), (cleared!.Label, cleared.Alerts)); // no name, alerts on: both left out
+    }
+
+    [Fact]
+    public async Task Label_Over30Characters_Returns400()
+    {
+        using var alice = ClientFor("alice");
+
+        var response = await alice.PostAsJsonAsync("/commutes", Request() with { Label = new string('x', 31) });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ACommuteOnARetiredStop_SaysSo()
+    {
+        using var alice = ClientFor("alice");
+        var id = (await (await alice.PostAsJsonAsync("/commutes", Request())).Content.ReadFromJsonAsync<CommuteResponse>())!.Id;
+        using (var db = TestDb.Open())
+        {
+            db.Stations.Single().Retired = true;
+            db.SaveChanges();
+        }
+
+        Assert.Contains("\"stationRetired\":true", await alice.GetStringAsync($"/commutes/{id}"));
+    }
+
+    [Fact]
     public async Task Commutes_ListEarliestStartFirst()
     {
         using var alice = ClientFor("alice");

@@ -488,7 +488,7 @@ function CommuteCard({ commute, route, routes, now, liveActivity, alert, planned
         <div className="flex items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-2">
             <LineBadge routeId={commute.routeId} routes={routes} />
-            <span className="truncate font-semibold">{commute.stationName}</span>
+            <span className="truncate font-semibold">{commute.label ?? commute.stationName}</span>
           </span>
           <span
             className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${live ? 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200' : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'}`}
@@ -496,7 +496,8 @@ function CommuteCard({ commute, route, routes, now, liveActivity, alert, planned
             {timingLabel(timing, now)}
           </span>
         </div>
-        <p className="mt-1 font-medium">to {route?.directionDestinations[commute.directionId] ?? '…'}</p>
+        {/* A named commute ("Work") has its station here instead. */}
+        <p className="mt-1 font-medium">{commute.label && `${commute.stationName} `}to {route?.directionDestinations[commute.directionId] ?? '…'}</p>
         {commute.transferStopId && commute.transferRouteId && (
           <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-neutral-600 dark:text-neutral-300">
             {commute.transferFromStationName
@@ -521,6 +522,12 @@ function CommuteCard({ commute, route, routes, now, liveActivity, alert, planned
           </p>
         )}
       </Link>
+      {commute.stationRetired && (
+        <Link to={`/commutes/${commute.id}`} className="mt-1 flex min-h-11 items-center gap-1.5 text-sm font-semibold text-amber-700 dark:text-amber-400">
+          <WarningIcon className="size-4 shrink-0" />
+          This stop moved or closed — edit the commute
+        </Link>
+      )}
       <div className="flex items-center justify-between gap-2 text-sm text-neutral-500">
         <span>
           {daysLabel(commute.activeDays)} · {windowLabel(commute)}
@@ -554,16 +561,17 @@ function CommuteRow({ commute, route, routes, now, alert }: {
           <LineBadge routeId={commute.routeId} routes={routes} />
           <span className="min-w-0 flex-1">
             <span className="block truncate font-semibold">
-              {commute.stationName} <span className="font-normal text-neutral-600 dark:text-neutral-300">to {destination}</span>
+              {commute.label ?? commute.stationName}{' '}
+              <span className="font-normal text-neutral-600 dark:text-neutral-300">{commute.label && `${commute.stationName} `}to {destination}</span>
             </span>
             <span className="block truncate text-sm text-neutral-500">
               {daysLabel(commute.activeDays)} · {timingLabel(commuteTiming(commute, now), now)}
             </span>
           </span>
-          {alert && (
+          {(alert || commute.stationRetired) && (
             <span className="shrink-0 text-amber-700 dark:text-amber-400">
               <WarningIcon className="size-5" />
-              <span className="sr-only">{alert.summary}</span>
+              <span className="sr-only">{commute.stationRetired ? 'This stop moved or closed' : alert!.summary}</span>
             </span>
           )}
         </Link>

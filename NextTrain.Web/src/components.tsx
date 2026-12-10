@@ -53,6 +53,29 @@ export function Card({ children, to }: { children: ReactNode; to?: string }) {
   )
 }
 
+/** An on/off switch, named by the element `labelledBy` and explained by `describedBy`. */
+export function Switch({ on, disabled = false, labelledBy, describedBy, onClick }: {
+  on: boolean
+  disabled?: boolean
+  labelledBy: string
+  describedBy: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
+      disabled={disabled}
+      onClick={onClick}
+      className={`relative h-8 w-13 shrink-0 rounded-full transition disabled:opacity-50 ${on ? 'bg-green-600' : 'bg-neutral-300 dark:bg-neutral-700'}`}
+    >
+      <span className={`absolute top-1 left-1 size-6 rounded-full bg-white shadow transition ${on ? 'translate-x-5' : ''}`} />
+    </button>
+  )
+}
+
 /** An error box with a way out, or `rows` placeholder cards while loading. */
 export function Status({ error, loading, rows = 3 }: { error?: Error; loading?: boolean; rows?: number }) {
   const online = useOnline()

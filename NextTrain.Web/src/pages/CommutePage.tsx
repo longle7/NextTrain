@@ -7,11 +7,12 @@ import {
 } from '../api'
 import { forget } from '../cache'
 import { CHANGE_WALK_MINUTES, changeOptions, type CatchPoint } from '../changes'
-import { stepNumbers, WEEK } from '../commutes'
-import { Card, dangerButton, LineBadge, linkButton, NotFound, primaryButton, SearchInput, secondaryButton, Status, StopName } from '../components'
+import { commutePrefill, stepNumbers, WEEK } from '../commutes'
+import { Card, dangerButton, LineBadge, linkButton, NotFound, primaryButton, SearchInput, secondaryButton, Status, StopName, Switch } from '../components'
+import { notificationsAvailable } from '../notifications'
 import { usePolling, useTitle } from '../usePolling'
 
-// /commutes/new (optionally ?station=place-pktrm&route=Red, e.g. from the map) and /commutes/:id
+// /commutes/new (optionally prefilled, e.g. ?station=place-pktrm&route=Red from the map; see commutePrefill) and /commutes/:id
 export default function CommutePage() {
   const { id } = useParams()
   const [params] = useSearchParams()
@@ -24,10 +25,11 @@ export default function CommutePage() {
 
   if (notFound) return <NotFound title="Commute not found" message="This commute doesn't exist on this device. It may have been deleted." />
   if (id && !existing.data) return <Status error={existing.error} loading={!existing.error} />
-  return <CommuteForm key={id ?? 'new'} existing={existing.data} initialStopId={params.get('station') ?? ''} initialRouteId={params.get('route') ?? ''} />
+  return <CommuteForm key={id ?? 'new'} existing={existing.data} prefill={commutePrefill(params)} />
 }
 
-function CommuteForm({ existing, initialStopId, initialRouteId }: { existing: Commute | undefined; initialStopId: string; initialRouteId: string }) {
+function CommuteForm({ existing, prefill }: { existing: Commute | undefined; prefill: Partial<Commute> }) {
+  const initial = existing ?? prefill // what the form starts from: the saved commute, or what the link filled in
   const navigate = useNavigate()
   const routes = usePolling(getRoutes, ROUTES)
   const stations = usePolling(getStations, 'stations')
@@ -39,23 +41,25 @@ function CommuteForm({ existing, initialStopId, initialRouteId }: { existing: Co
     [stations.data, busStops.data],
   )
 
-  const [stopId, setStopId] = useState(existing?.mbtaStopId ?? initialStopId)
-  const [routeId, setRouteId] = useState(existing?.routeId ?? initialRouteId) // used only if the stop serves it
-  const [directionId, setDirectionId] = useState(existing?.directionId)
-  const [start, setStart] = useState(() => existing?.windowStart.slice(0, 5) ?? suggestedWindow()[0])
-  const [end, setEnd] = useState(() => existing?.windowEnd.slice(0, 5) ?? suggestedWindow()[1])
-  const [days, setDays] = useState(existing?.activeDays.split(',') ?? WEEK.slice(0, 5))
+  const [stopId, setStopId] = useState(initial.mbtaStopId ?? '')
+  const [routeId, setRouteId] = useState(initial.routeId ?? '') // used only if the stop serves it
+  const [directionId, setDirectionId] = useState(initial.directionId)
+  const [start, setStart] = useState(() => initial.windowStart?.slice(0, 5) ?? suggestedWindow()[0])
+  const [end, setEnd] = useState(() => initial.windowEnd?.slice(0, 5) ?? suggestedWindow()[1])
+  const [days, setDays] = useState(initial.activeDays?.split(',') ?? WEEK.slice(0, 5))
+  const [label, setLabel] = useState(initial.label ?? '')
+  const [alerts, setAlerts] = useState(initial.alerts ?? true)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
   // A change of line partway (e.g. onto the Blue Line at Government Center).
-  const [changes, setChanges] = useState(!!existing?.transferStopId)
-  const [transferStopId, setTransferStopId] = useState(existing?.transferStopId ?? '')
-  const [transferRouteId, setTransferRouteId] = useState(existing?.transferRouteId ?? '')
+  const [changes, setChanges] = useState(!!initial.transferStopId)
+  const [transferStopId, setTransferStopId] = useState(initial.transferStopId ?? '')
+  const [transferRouteId, setTransferRouteId] = useState(initial.transferRouteId ?? '')
   const [lineQuery, setLineQuery] = useState('') // "Which bus or line?": "22"
-  const [transferDirectionId, setTransferDirectionId] = useState(existing?.transferDirectionId)
-  const [transferMinutes, setTransferMinutes] = useState(existing?.transferMinutes ?? 3)
-  // Done tapped: the change shows as a one-line summary. A saved change opens that way.
-  const [confirmed, setConfirmed] = useState(!!existing?.transferStopId)
+  const [transferDirectionId, setTransferDirectionId] = useState(initial.transferDirectionId)
+  const [transferMinutes, setTransferMinutes] = useState(initial.transferMinutes ?? 3)
+  // Done tapped: the change shows as a one-line summary. A saved or prefilled change opens that way (if it's valid).
+  const [confirmed, setConfirmed] = useState(!!initial.transferStopId)
 
   const station = allStops?.find((s) => s.mbtaStopId === stopId)
   // The same list until the stop changes, so the change options below aren't worked out again on every render.
@@ -122,6 +126,7 @@ function CommuteForm({ existing, initialStopId, initialRouteId }: { existing: Co
     const body: CommuteInput = {
       mbtaStopId: station.mbtaStopId, routeId: chosenRouteId, directionId: chosenDirection,
       windowStart: start, windowEnd: end, activeDays: days.join(','),
+      label: label.trim(), alerts, // '' clears a saved name
       ...(changes && {
         transferStopId: catchPoint!.on.mbtaStopId, transferRouteId: chosenTransferRoute, transferDirectionId: chosenTransferDirection,
         transferMinutes, transferFromStopId: catchPoint!.walk ? catchPoint!.off.mbtaStopId : undefined,
@@ -407,7 +412,35 @@ function CommuteForm({ existing, initialStopId, initialRouteId }: { existing: Co
         </Card>
       </Step>
 
-      {error && <p className="rounded-xl bg-red-50 p-4 text-sm text-red-900 dark:bg-red-950 dark:text-red-100">{error}</p>}
+      <Card>
+        <label className="block">
+          <span className="sr-only">Commute name (optional)</span>
+          <input
+            type="text"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            maxLength={30}
+            placeholder="Name, e.g. Work"
+            className="min-h-11 w-full rounded-lg bg-neutral-100 px-3 text-base dark:bg-neutral-800"
+          />
+        </label>
+        {/* Pushes only reach the iPhone app, so the website doesn't offer it. */}
+        {notificationsAvailable() && (
+          <>
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <span id="commute-alerts-label" className="font-semibold">
+                Delay alerts for this commute
+              </span>
+              <Switch on={alerts} labelledBy="commute-alerts-label" describedBy="commute-alerts-help" onClick={() => setAlerts(!alerts)} />
+            </div>
+            <p id="commute-alerts-help" className="mt-2 text-sm text-neutral-500">
+              A notification when this trip is delayed, while delay alerts are on in Settings.
+            </p>
+          </>
+        )}
+      </Card>
+
+      {error &&<p className="rounded-xl bg-red-50 p-4 text-sm text-red-900 dark:bg-red-950 dark:text-red-100">{error}</p>}
 
       <button
         onClick={save}
