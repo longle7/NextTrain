@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
-  api, BUS_VEHICLES_REFRESH_MS, busGroups, busRouteIds, findRoute, getRoutes, getStations, getSubwayShapes, ROUTES, searchRoutes, stationRouteIds, stopTitle, towardLabel,
+  api, BUS_VEHICLES_REFRESH_MS, busGroups, busRouteIds, findRoute, getRoutes, getStations, getSubwayShapes, PREDICTIONS_REFRESH_MS, ROUTES, searchRoutes, stationRouteIds, stopTitle, towardLabel,
   type Car, type Prediction, type Route, type RouteShape, type Station, type Vehicle,
 } from '../api'
 import { directionOf, showsDirection, type Direction } from '../direction'
@@ -14,7 +14,7 @@ import { trackSnapper } from '../snap'
 import { departureLabel, groupDepartures, noTrainsMessage } from '../time'
 import { useNow, usePolling, useTitle } from '../usePolling'
 
-const REFRESH_MS = 10_000
+const REFRESH_MS = 10_000 // where the trains are
 
 // The one-time tip over the map (see MapTip). Listed on the Cookies page.
 const TIP_KEY = 'nexttrain.mapTipSeen'
@@ -895,7 +895,7 @@ function MarkerCard({ id, role = 'tooltip', label, x, y, width, onPointerEnter, 
 
 /**
  * A station's next trains, over the map beside its dot: on mouse hover or keyboard focus. Each direction's next two
- * departures, refreshed every 10 seconds while it's open. Select the station for all of them.
+ * departures, refreshed every 30 seconds while it's open. Select the station for all of them.
  */
 function StationPreview({ station, at, routes, bus, shown, onPointerEnter, onPointerLeave }: {
   station: Station
@@ -909,7 +909,7 @@ function StationPreview({ station, at, routes, bus, shown, onPointerEnter, onPoi
   const now = useNow()
   const path = `/stations/${encodeURIComponent(station.mbtaStopId)}/predictions?schedules=true${bus ? '&bus=true' : ''}`
   const what = bus || !station.routeId ? 'Bus' : 'Train'
-  const predictions = usePolling(() => api<Prediction[]>(path), path, REFRESH_MS)
+  const predictions = usePolling(() => api<Prediction[]>(path), path, PREDICTIONS_REFRESH_MS)
   const groups = predictions.data ? groupDepartures(predictions.data, now, 2) : []
   // Add commute picks the route when exactly one of the map's routes stops here: Red at Davis, but nothing at Ashmont
   // (Red and Mattapan) or at a Green Line stop several branches share, where the form asks.

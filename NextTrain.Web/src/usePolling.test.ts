@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { dueIn } from './usePolling'
+import { dueIn, retryDelay } from './usePolling'
 
 const now = Date.parse('2026-10-17T08:00:00Z')
 const ago = (ms: number) => new Date(now - ms)
@@ -18,4 +18,15 @@ it('loads at once when the data is as old as the interval or older, or there is 
 it('always loads a one-off (no interval), and data dated in the future (the clock was changed)', () => {
   expect(dueIn(ago(1_000), undefined, now)).toBe(0)
   expect(dueIn(ago(-60_000), 10_000, now)).toBe(0)
+})
+
+it.each([
+  [30_000, 0, 30_000], // train times after a good load
+  [30_000, 1, 60_000],
+  [30_000, 3, 240_000],
+  [30_000, 4, 300_000], // capped at 5 minutes
+  [30_000, 50, 300_000],
+  [10 * 60_000, 2, 10 * 60_000], // planned changes: already longer than the cap, so never sooner
+])('polls every %i ms after %i failures in a row with a wait of %i ms', (intervalMs, failures, expected) => {
+  expect(retryDelay(intervalMs, failures)).toBe(expected)
 })
