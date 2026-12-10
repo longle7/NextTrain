@@ -3,7 +3,7 @@ import { clock } from './time'
 
 /** Day names the API uses, in display order. */
 export const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-const BY_DATE_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] // Date.getDay() order
+export const BY_DATE_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] // Date.getDay() order
 
 // How many days Home's Get started pop-up has shown, and the last one: "2|2026-10-17".
 export const GET_STARTED_KEY = 'nexttrain.getStarted'

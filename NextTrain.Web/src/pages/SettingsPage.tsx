@@ -11,6 +11,7 @@ import { rememberLocation } from '../geo'
 import { legalPages } from '../legal'
 import { endLiveActivities, liveActivitiesAvailable, liveActivityDetails, showLiveActivity, updateWidget } from '../liveActivity'
 import { forgetNotificationChoice, notificationChoice, notificationsAvailable, notificationsBlocked, turnOffNotifications, turnOnNotifications } from '../notifications'
+import { chooseReminder, forgetReminders, REMINDER_CHOICES, reminderMinutes } from '../reminders'
 import { groupDepartures } from '../time'
 import { useTitle } from '../usePolling'
 import { ExternalLink } from './LegalLayout'
@@ -33,6 +34,7 @@ export default function SettingsPage() {
       forgetRemembered()
       forgetAnalyticsChoice()
       forgetNotificationChoice()
+      void forgetReminders() // and cancels the pending ones
       writeKey(GET_STARTED_KEY, null)
       rememberLocation(false)
       void endLiveActivities()
@@ -144,7 +146,45 @@ function DelayNotifications() {
             : 'A notification when a suspension, closure, or long delay hits one of your commutes, from 30 minutes before it starts.'}
         </p>
       </Card>
+      <LeaveReminder />
     </Section>
+  )
+}
+
+// iPhone app only (inside DelayNotifications' section): a "Time to leave" reminder before each commute (reminders.ts).
+function LeaveReminder() {
+  const [minutes, setMinutes] = useState(reminderMinutes)
+  const [blocked, setBlocked] = useState(false)
+  const choose = async (value: number) => {
+    const allowed = await chooseReminder(value).catch(() => false)
+    setBlocked(!allowed)
+    if (allowed) setMinutes(value)
+  }
+
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor="leave-reminder" className="font-semibold">
+          Remind me before my commute
+        </label>
+        <select
+          id="leave-reminder"
+          value={minutes}
+          onChange={(e) => void choose(Number(e.target.value))}
+          aria-describedby="leave-reminder-help"
+          className="min-h-11 rounded-lg bg-neutral-100 px-3 text-base dark:bg-neutral-800"
+        >
+          {REMINDER_CHOICES.map((m) => (
+            <option key={m} value={m}>{m ? `${m} min` : 'Off'}</option>
+          ))}
+        </select>
+      </div>
+      <p id="leave-reminder-help" className="mt-2 text-sm text-neutral-500">
+        {blocked
+          ? 'Notifications are off for NextTrain in iPhone Settings → NextTrain → Notifications. Turn them on there first.'
+          : 'A "Time to leave" notification before each saved commute starts, on its days. Your iPhone sends it, even with NextTrain closed.'}
+      </p>
+    </Card>
   )
 }
 
