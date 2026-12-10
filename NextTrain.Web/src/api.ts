@@ -255,6 +255,8 @@ function fetchOnce<T, R = T>(path: string, shape?: (data: R) => T): () => Promis
 
 // Alerts change over minutes (the API keeps them for one); pages poll them every two.
 export const ALERTS_REFRESH_MS = 2 * 60_000
+// Train and bus times: every 30 seconds. The countdowns tick in between, and each poll can wake the hosted API.
+export const PREDICTIONS_REFRESH_MS = 30_000
 // Where the buses are: every 20 seconds (trains every 10). A bus covers a block or so in that time.
 export const BUS_VEHICLES_REFRESH_MS = 20_000
 export const getAlerts = () => api<Alert[]>('/alerts')
