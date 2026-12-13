@@ -132,6 +132,7 @@ export interface TripLeg {
   to: TripStop
   departure: string // from `from`
   arrival: string // at `to`
+  scheduled?: boolean // timetable times (?schedules=true), not live
 }
 
 export interface TripStop {

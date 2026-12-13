@@ -180,7 +180,7 @@ export default function LinePage() {
 
       {bus && route && (
         <p className="text-center text-xs text-neutral-500">
-          Live buses to {route.directionDestinations[direction]}, updated every 10 seconds.
+          Live buses to {route.directionDestinations[direction]}, updated every {BUS_VEHICLES_REFRESH_MS / 1000} seconds.
         </p>
       )}
 
