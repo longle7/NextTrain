@@ -14,6 +14,7 @@ import { endLiveActivities, liveActivityDetails, showLiveActivity, updateWidget,
 import { TERMS_ACCEPTED, termsAccepted } from '../legal'
 import { declineNotifications, notificationChoice, notificationsAvailable, turnOnNotifications } from '../notifications'
 import { placeOf, suggestPlaces, type Suggestion } from '../places'
+import { scheduleReminders } from '../reminders'
 import { clock, dateRange, departureLabel, groupDepartures, secondsAgo, STALE_AFTER_SECONDS } from '../time'
 import { adviceText } from '../transfers'
 import { failure, useNow, usePolling, useTitle } from '../usePolling'
@@ -387,6 +388,10 @@ function NextTrains({ station, routes, alerts }: { station: Station; routes: Rou
 function MyCommutes({ routes, alerts: subwayAlerts }: { routes: Route[] | undefined; alerts: Alert[] | undefined }) {
   const now = useNow(15_000)
   const commutes = usePolling(() => api<Commute[]>('/commutes'), 'commutes')
+  // "Time to leave" reminders (iPhone app only) follow the latest commutes, with route names once routes load.
+  useEffect(() => {
+    if (commutes.data && routes) void scheduleReminders(commutes.data, routes)
+  }, [commutes.data, routes])
   // Bus alerts only come per route (there are too many to load them all): the ones for your bus commutes.
   const busRoutes = [...new Set(commutes.data?.map((c) => c.routeId).filter((id) => !isSubwayRoute(id)))].sort().join(',')
   const busAlertsPath = `/alerts?routes=${encodeURIComponent(busRoutes)}`
