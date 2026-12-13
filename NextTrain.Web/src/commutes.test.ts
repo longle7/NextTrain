@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commuteTiming, daysLabel, getStartedDue, liveActivityEnd, sortCommutes, stepNumbers, timingLabel } from './commutes'
+import { commutePrefill, commuteTiming, daysLabel, getStartedDue, liveActivityEnd, sortCommutes, stepNumbers, timingLabel } from './commutes'
 
 // Tuesday 29 Sep 2026, 7:50 AM device time.
 const now = new Date(2026, 8, 29, 7, 50)
@@ -82,5 +82,30 @@ describe('getStartedDue', () => {
     expect(getStartedDue('1|2026-10-17', '2026-10-18')).toBe('2|2026-10-18')
     expect(getStartedDue('2|2026-10-18', '2026-10-21')).toBe('3|2026-10-21') // the days needn't be in a row
     expect(getStartedDue('3|2026-10-21', '2026-10-22')).toBeUndefined() // never a fourth time
+  })
+})
+
+describe('commutePrefill', () => {
+  it('fills in a whole trip from the trip planner: both rides, and an hour from the start', () => {
+    const params = new URLSearchParams(
+      'station=place-gover&route=Green-D&direction=1&transferStation=place-gover&transferRoute=Blue&transferDirection=0&start=07:45',
+    )
+    expect(commutePrefill(params)).toEqual({
+      mbtaStopId: 'place-gover', routeId: 'Green-D', directionId: 1,
+      transferStopId: 'place-gover', transferRouteId: 'Blue', transferDirectionId: 0,
+      windowStart: '07:45', windowEnd: '08:45',
+    })
+  })
+
+  it('fills in only what the map sends: a station and a route', () => {
+    expect(commutePrefill(new URLSearchParams('station=place-pktrm&route=Red'))).toEqual({ mbtaStopId: 'place-pktrm', routeId: 'Red' })
+  })
+
+  it.each([
+    ['direction=2&start=7:45', {}], // not a direction, not HH:mm
+    ['start=24:00', {}],
+    ['start=23:30', { windowStart: '23:30', windowEnd: '23:59' }], // the window stays within the day
+  ])('leaves out what it cannot use: %s', (query, expected) => {
+    expect(commutePrefill(new URLSearchParams(query))).toEqual(expected)
   })
 })

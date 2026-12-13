@@ -24,7 +24,8 @@ namespace NextTrain.Api.Services
     ///   3. A subway station that buses also stop at (South Station: SL1) only gets BusRoutes; its RouteId stays
     ///      subway-only, because older app versions read it. Every other bus stop is a row with an empty RouteId, and
     ///      its landmark ("Taco Bell", from an embedded data file) so riders can tell same-named stops apart.
-    ///   4. Bus stops MBTA stopped listing are deleted, unless a saved commute uses one.
+    ///   4. Bus stops MBTA stopped listing are deleted, unless a saved commute uses one: that one is kept and marked
+    ///      Retired, until MBTA lists it again.
     /// Running it again is always safe.
     /// </summary>
     public class StationImportService : IStationImportService
@@ -124,6 +125,7 @@ namespace NextTrain.Api.Services
                 }
                 else
                 {
+                    existing.Retired = false; // MBTA lists it again (only bus-only stops are ever retired, below)
                     Update(existing, stop.Name, stop.Latitude, stop.Longitude, stop.IsAccessible, "", stop.BusRoutes, null, stop.Landmark);
                 }
             }
@@ -135,8 +137,8 @@ namespace NextTrain.Api.Services
             }
 
             // Bus stops MBTA no longer lists. Skipped if MBTA listed under half the stops we have: more likely a bad
-            // answer than half the bus network closing overnight. A stop a commute boards or changes at stays until it's edited.
-            // ponytail: a stop that moves gets a new ID, so a commute on the old one stops getting buses; tell the rider if it happens.
+            // answer than half the bus network closing overnight. A stop a commute boards or changes at stays, marked
+            // Retired, so the app can tell the rider their stop moved (a moved stop gets a new ID) or closed.
             var gone = existingById.Values.Where(s => s.RouteId == "" && !listed.Contains(s.MbtaStopId)).ToList();
             var busOnlyBefore = existingById.Values.Count(s => s.RouteId == "");
             if (gone.Count > 0 && listed.Count >= busOnlyBefore / 2)
@@ -147,6 +149,7 @@ namespace NextTrain.Api.Services
                     .Concat(_dbContext.UserCommutes.Where(c => c.TransferFromStationId != null && goneIds.Contains(c.TransferFromStationId.Value)).Select(c => c.TransferFromStationId!.Value))
                     .ToListAsync();
                 _dbContext.Stations.RemoveRange(gone.Where(s => !inUse.Contains(s.Id)));
+                foreach (var kept in gone.Where(s => inUse.Contains(s.Id))) kept.Retired = true;
             }
 
             await _dbContext.SaveChangesAsync();
