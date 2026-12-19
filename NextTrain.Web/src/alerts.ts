@@ -48,7 +48,8 @@ function weekdaysOf(alert: Alert): string[] {
   // Every 12 hours, and the last moment: a day ending earlier than the start's time of day, or shortened by the clocks
   // going forward, is still seen.
   for (let time = Date.parse(alert.start!); days.size < 7 && time <= last; time += 43_200_000) days.add(bostonWeekday.format(time))
-  if (last !== Infinity) days.add(bostonWeekday.format(last))
+  // Never before the start: a short change that doesn't end at 3 AM (8:45 to 11 PM) puts `last` earlier than it.
+  if (last !== Infinity) days.add(bostonWeekday.format(Math.max(last, Date.parse(alert.start!))))
   return [...days]
 }
 

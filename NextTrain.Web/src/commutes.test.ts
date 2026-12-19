@@ -51,6 +51,12 @@ it('timingLabel counts down to a commute starting soon', () => {
   expect(timingLabel(commuteTiming(commute('07:00:00', '07:30:00'), now), now)).toMatch(/^Tomorrow /)
 })
 
+it('timingLabel names the day and time on Boston\'s clock, matching the window shown under it', () => {
+  expect(timingLabel(commuteTiming(commute('17:00:00', '17:30:00'), now), now)).toMatch(/^Today 5:00\sPM$/)
+  expect(timingLabel(commuteTiming(commute('07:00:00', '07:30:00', 'Sat'), now), now)).toMatch(/^Sat 7:00\sAM$/)
+  expect(timingLabel(commuteTiming(commute('07:45:00', '08:15:00'), now), now)).toMatch(/^Now until 8:15\sAM$/)
+})
+
 it.each([
   ['Mon,Tue,Wed,Thu,Fri', 'Weekdays'],
   ['Sun,Sat', 'Weekends'],

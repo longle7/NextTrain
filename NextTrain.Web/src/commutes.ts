@@ -74,12 +74,21 @@ export function sortCommutes<T extends Schedule>(commutes: T[], now: Date): T[] 
 /** "Now until 8:15 AM", "In 25 min", "Today 5:30 PM", "Tomorrow 7:45 AM", "Mon 7:45 AM". */
 export function timingLabel(timing: CommuteTiming, now: Date): string {
   if (timing.state === 'never') return 'No days selected'
-  if (timing.state === 'now') return `Now until ${clock(timing.ends)}`
+  if (timing.state === 'now') return `Now until ${bostonClockLabel(timing.ends)}`
   const minutes = Math.ceil((timing.starts.getTime() - now.getTime()) / 60_000)
   if (timing.state === 'soon') return `In ${minutes} min`
-  const days = Math.round((startOfDay(timing.starts) - startOfDay(now)) / 86_400_000)
-  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : BY_DATE_DAY[timing.starts.getDay()]
-  return `${day} ${clock(timing.starts)}`
+  // Boston's days and clock, like the window shown under it ("7:45 AM – 8:15 AM"), wherever the phone is set.
+  const days = Math.round((bostonDay(timing.starts) - bostonDay(now)) / 86_400_000)
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : BY_DATE_DAY[new Date(bostonDay(timing.starts)).getUTCDay()]
+  return `${day} ${bostonClockLabel(timing.starts)}`
+}
+
+const bostonClockLabel = (time: Date) => time.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })
+
+// Boston's date at `time`, as midnight UTC of that date, so two of them are a whole number of days apart.
+function bostonDay(time: Date) {
+  const { year, month, day } = bostonParts(time)
+  return Date.UTC(year, month, day)
 }
 
 /** "Weekdays", "Weekends", "Every day", or "Mon, Wed, Fri". */
@@ -99,8 +108,6 @@ function timeOn(day: Date, time: string): Date {
   const [hours, minutes] = time.split(':').map(Number)
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hours, minutes)
 }
-
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 
 // The commute form numbers its steps as shown; it skips "Which line?" and "Which way?" when there's only one choice.
 /** Numbers for the steps after the first, given whether each one shows (undefined for a hidden step). */
