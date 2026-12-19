@@ -1,5 +1,5 @@
 import type { Commute } from './api'
-import { clock } from './time'
+import { bostonParts, bostonTime, clock } from './time'
 
 /** Day names the API uses, in display order. */
 export const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -29,15 +29,19 @@ type Schedule = Pick<Commute, 'windowStart' | 'windowEnd' | 'activeDays'>
 
 /**
  * Where a commute's window stands relative to `now`: in progress, starting within the hour, or later.
- * Uses the device's clock, so it assumes the phone is on Boston time.
+ * In Boston time and days, as the widget and the API's notifications have it, wherever the phone is set.
  */
 export function commuteTiming(commute: Schedule, now: Date): CommuteTiming {
   const days = commute.activeDays.split(',')
+  const today = bostonParts(now)
+  const on = (offset: number, time: string) => {
+    const [hours, minutes] = time.split(':').map(Number)
+    return bostonTime(today.year, today.month, today.day + offset, hours, minutes)
+  }
   for (let offset = 0; offset <= 7; offset++) {
-    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset)
-    if (!days.includes(BY_DATE_DAY[day.getDay()])) continue
-    const start = timeOn(day, commute.windowStart)
-    const end = timeOn(day, commute.windowEnd)
+    if (!days.includes(BY_DATE_DAY[new Date(Date.UTC(today.year, today.month, today.day + offset)).getUTCDay()])) continue
+    const start = on(offset, commute.windowStart)
+    const end = on(offset, commute.windowEnd)
     if (start <= now && now < end) return { state: 'now', ends: end }
     if (start > now) return { state: start.getTime() - now.getTime() <= SOON_MS ? 'soon' : 'later', starts: start }
   }
