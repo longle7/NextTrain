@@ -264,7 +264,10 @@ export const getAlerts = () => api<Alert[]>('/alerts')
 export const UPCOMING_REFRESH_MS = 10 * 60_000
 export const upcomingAlertsPath = (busRoutes?: string) => (busRoutes ? `/alerts/upcoming?routes=${encodeURIComponent(busRoutes)}` : '/alerts/upcoming')
 
-// Routes and stations almost never change. ROUTES is subway lines then bus routes; `usePolling(getRoutes, ROUTES)`.
+// Routes and stations almost never change. ROUTES is subway lines then bus routes; `usePolling(getRoutes, ROUTES, STATIC_REFRESH_MS)`.
+// Polled once a day: the copy kept on the phone is shown and not fetched again until it's a day old (the API imports
+// stations daily). Your commutes too: only this phone changes them, and it keeps its copy up to date when it does.
+export const STATIC_REFRESH_MS = 24 * 3600_000
 export const ROUTES = '/routes?type=all'
 export const getRoutes = fetchOnce<Route[]>(ROUTES)
 export const getStations = fetchOnce<Station[]>('/stations')

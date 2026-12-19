@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { alertsFor, majorAlert, plannedFor } from '../alerts'
 import {
-  ALERTS_REFRESH_MS, api, commutePredictionsPath, connectionsPath, findRoute, getAlerts, getBusStops, getRoutes, getStations, isSubwayRoute, PREDICTIONS_REFRESH_MS, ROUTES,
+  ALERTS_REFRESH_MS, api, commutePredictionsPath, connectionsPath, findRoute, getAlerts, getBusStops, getRoutes, getStations, isSubwayRoute, PREDICTIONS_REFRESH_MS, ROUTES, STATIC_REFRESH_MS,
   searchRoutes, searchStations, stationRouteIds, towardLabel, UPCOMING_REFRESH_MS, upcomingAlertsPath,
   type Alert, type Commute, type ConnectionPlan, type Prediction, type Route, type Station,
 } from '../api'
@@ -19,8 +19,8 @@ import { adviceText } from '../transfers'
 import { failure, useNow, usePolling, useTitle } from '../usePolling'
 
 export default function HomePage() {
-  const routes = usePolling(getRoutes, ROUTES)
-  const stations = usePolling(getStations, 'stations')
+  const routes = usePolling(getRoutes, ROUTES, STATIC_REFRESH_MS)
+  const stations = usePolling(getStations, 'stations', STATIC_REFRESH_MS)
   const busStops = usePolling(getBusStops, '/bus-stops', undefined, { remember: false }) // ~1 MB: the browser caches it
   const navigate = useNavigate()
   const alerts = usePolling(getAlerts, 'alerts', ALERTS_REFRESH_MS) // one poll shared by commutes and nearby
@@ -386,7 +386,7 @@ function NextTrains({ station, routes, alerts }: { station: Station; routes: Rou
 
 function MyCommutes({ routes, alerts: subwayAlerts }: { routes: Route[] | undefined; alerts: Alert[] | undefined }) {
   const now = useNow(15_000)
-  const commutes = usePolling(() => api<Commute[]>('/commutes'), 'commutes')
+  const commutes = usePolling(() => api<Commute[]>('/commutes'), 'commutes', STATIC_REFRESH_MS)
   // Bus alerts only come per route (there are too many to load them all): the ones for your bus commutes.
   const busRoutes = [...new Set(commutes.data?.map((c) => c.routeId).filter((id) => !isSubwayRoute(id)))].sort().join(',')
   const busAlertsPath = `/alerts?routes=${encodeURIComponent(busRoutes)}`

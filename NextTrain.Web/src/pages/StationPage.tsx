@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { alertsFor, majorAlert } from '../alerts'
 import {
-  ALERTS_REFRESH_MS, api, ApiError, busRouteIds, getAlerts, getRoutes, isSubwayRoute, PREDICTIONS_REFRESH_MS, ROUTES, stationRouteIds, stopTitle, towardLabel,
+  ALERTS_REFRESH_MS, api, ApiError, busRouteIds, getAlerts, getRoutes, isSubwayRoute, PREDICTIONS_REFRESH_MS, ROUTES, STATIC_REFRESH_MS, stationRouteIds, stopTitle, towardLabel,
   type Alert, type Prediction, type Route, type Station,
 } from '../api'
 import { AccessibleIcon, AlertBanner, Card, LineBadge, LoadingText, NotFound, secondaryButton, Status } from '../components'
@@ -15,7 +15,7 @@ const ACCESS_REFRESH_MS = 5 * 60_000
 export default function StationPage() {
   const { stopId = '' } = useParams()
   const now = useNow()
-  const routes = usePolling(getRoutes, ROUTES)
+  const routes = usePolling(getRoutes, ROUTES, STATIC_REFRESH_MS)
   const stationPath = `/stations/${encodeURIComponent(stopId)}`
   const station = usePolling(() => api<Station>(stationPath), stationPath)
   // Its buses too: a station's bus routes, or everything at a bus stop. Timetable times fill in where nothing is
