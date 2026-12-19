@@ -21,10 +21,16 @@ import { failure, useNow, usePolling, useTitle } from '../usePolling'
 export default function HomePage() {
   const routes = usePolling(getRoutes, ROUTES)
   const stations = usePolling(getStations, 'stations')
-  const busStops = usePolling(getBusStops, '/bus-stops', undefined, { remember: false }) // ~1 MB: the browser caches it
   const navigate = useNavigate()
-  const alerts = usePolling(getAlerts, 'alerts', ALERTS_REFRESH_MS) // one poll shared by commutes and nearby
+  // One poll shared by commutes and nearby, once either has something to show them on (each API call can wake it).
+  const [needAlerts, setNeedAlerts] = useState(false)
+  const alerts = usePolling(needAlerts ? getAlerts : noAlerts, needAlerts ? 'alerts' : 'alerts|none', ALERTS_REFRESH_MS, { remember: needAlerts })
   const [query, setQuery] = useState('')
+  // Bus stops are ~1 MB (the browser caches them): only from the first search on, not on every launch. Nearby loads
+  // them itself once it has found you.
+  const [searched, setSearched] = useState(false)
+  if (query.trim() && !searched) setSearched(true)
+  const busStops = usePolling(searched ? getBusStops : noStops, searched ? '/bus-stops' : 'bus-stops|none', undefined, { remember: false })
   const [places, setPlaces] = useState<Suggestion[]>([])
   // Stations first, then bus routes by number ("66"), then bus stops, then addresses and places.
   const results = stations.data ? searchStations(stations.data, query) : []
@@ -102,9 +108,9 @@ export default function HomePage() {
         </section>
       ) : (
         <>
-          <MyCommutes routes={routes.data} alerts={alerts.data} />
+          <MyCommutes routes={routes.data} alerts={alerts.data} onNeedAlerts={setNeedAlerts} />
           {stations.data ? (
-            <Nearby stations={stations.data} busStops={busStops.data} routes={routes.data} alerts={alerts.data} />
+            <Nearby stations={stations.data} routes={routes.data} alerts={alerts.data} onNeedAlerts={setNeedAlerts} />
           ) : (
             // Keeps Home's layout steady while stations load, instead of the section popping in. (A failure already
             // shows at the top of the page.)
@@ -237,14 +243,17 @@ function GetStartedPopup() {
   )
 }
 
+const noAlerts = () => Promise.resolve<Alert[] | undefined>(undefined)
+const noStops = () => Promise.resolve<Station[] | undefined>(undefined)
+
 // "2026-10-17", in Boston: a day starts at Boston's midnight wherever the phone is set.
 const bostonDay = (date: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(date)
 
-function Nearby({ stations, busStops, routes, alerts }: {
+function Nearby({ stations, routes, alerts, onNeedAlerts }: {
   stations: Station[]
-  busStops: Station[] | undefined
   routes: Route[] | undefined
   alerts: Alert[] | undefined
+  onNeedAlerts: (need: true) => void
 }) {
   // Once the rider has used their location here, Home finds them without a tap. (The iPhone app's web view doesn't
   // answer the permissions query below, hence remembering it.)
@@ -265,12 +274,18 @@ function Nearby({ stations, busStops, routes, alerts }: {
     void locationAllowed().then((allowed) => (allowed ? find() : setLocation({ state: 'idle' })))
   }, [])
 
-  const nearest = location.state === 'found' ? nearestStations(stations, location.coords) : []
+  const found = location.state === 'found'
+  const busStops = usePolling(found ? getBusStops : noStops, found ? '/bus-stops' : 'bus-stops|none', undefined, { remember: false })
+  useEffect(() => {
+    if (found) onNeedAlerts(true)
+  }, [found, onNeedAlerts])
+
+  const nearest = found ? nearestStations(stations, location.coords) : []
   const outOfArea = nearest.length > 0 && nearest[0].miles > OUT_OF_AREA_MILES
   // Worked out on the device, like the stations: your location never leaves the phone.
   const nearbyStops =
-    location.state === 'found' && busStops
-      ? nearestStations(busStops, location.coords, 4).filter(({ miles }) => miles <= BUS_STOP_MILES)
+    found && busStops.data
+      ? nearestStations(busStops.data, location.coords, 4).filter(({ miles }) => miles <= BUS_STOP_MILES)
       : []
 
   return (
@@ -384,7 +399,11 @@ function NextTrains({ station, routes, alerts }: { station: Station; routes: Rou
   )
 }
 
-function MyCommutes({ routes, alerts: subwayAlerts }: { routes: Route[] | undefined; alerts: Alert[] | undefined }) {
+function MyCommutes({ routes, alerts: subwayAlerts, onNeedAlerts }: {
+  routes: Route[] | undefined
+  alerts: Alert[] | undefined
+  onNeedAlerts: (need: true) => void
+}) {
   const now = useNow(15_000)
   const commutes = usePolling(() => api<Commute[]>('/commutes'), 'commutes')
   // Bus alerts only come per route (there are too many to load them all): the ones for your bus commutes.
@@ -394,6 +413,9 @@ function MyCommutes({ routes, alerts: subwayAlerts }: { routes: Route[] | undefi
   const alerts = subwayAlerts && [...subwayAlerts, ...(busAlerts.data ?? [])]
   // Planned changes in the next week (subway, plus your bus commutes' routes), once there are commutes.
   const hasCommutes = !!commutes.data?.length
+  useEffect(() => {
+    if (hasCommutes) onNeedAlerts(true)
+  }, [hasCommutes, onNeedAlerts])
   const upcomingPath = upcomingAlertsPath()
   const upcomingSubway = usePolling(() => (hasCommutes ? api<Alert[]>(upcomingPath) : Promise.resolve([])), `${upcomingPath}|${hasCommutes}`, UPCOMING_REFRESH_MS)
   const upcomingBusPath = upcomingAlertsPath(busRoutes)
