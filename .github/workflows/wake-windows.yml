@@ -6,6 +6,7 @@ name: Wake windows
 # it starts, as DelayNotifier sends alerts, to its end, in half-hours) and makes those the cron scale rules, beside
 # the http rule. Outside them the API sleeps until someone opens the app. A commute added today is covered from tonight.
 # Needs OPS_TOKEN (a repository secret, the same value as the API's Ops__Token). Logs are public: never print the rules.
+# Anything unexpected (API asleep or erroring, token missing, no commutes, app mid-deploy) leaves the current rules.
 
 on:
   schedule:
@@ -15,8 +16,6 @@ on:
 permissions:
   id-token: write
 
-# Not deploy's group: a queued run there would cancel a waiting deploy. ponytail: a deploy landing between this run's
-# read and write is undone until the next deploy (seconds, at 3 AM); compare revisions first if that ever bites.
 concurrency:
   group: wake-windows
 
@@ -33,41 +32,65 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Read the commute windows
+        id: windows
         env:
           API: ${{ vars.API_URL }}
           OPS_TOKEN: ${{ secrets.OPS_TOKEN }}
         run: |
-          # Retries ride out the cold start: the API is usually asleep at this hour.
+          # Retries ride out the cold start: the API is usually asleep at this hour. A 404 (no token) fails here.
           curl --fail --silent --show-error --max-time 30 --retry 3 --retry-delay 20 --retry-all-errors \
             -H "X-Ops-Token: $OPS_TOKEN" "$API/ops/wake-windows" > windows.json
+          count=$(jq '.rules | length' windows.json)
           hours=$(jq '.weeklyHours * 4.35 | round' windows.json)
-          echo "$(jq '.rules | length' windows.json) rules, about $hours hours a month"
+          echo "$count rules, about $hours hours a month"
+          # Like the station import's under-half guard: an empty answer more likely means a database problem than no
+          # commutes at all, and applying it would stop every rider's alerts. Keep what's there.
+          if [ "$count" -eq 0 ]; then
+            echo "::warning::No commute windows came back, so the current scale rules stay."
+            exit 0
+          fi
           [ "$hours" -le "$BUDGET_HOURS" ] || echo "::warning::Commute windows need about $hours hours a month, more than the $BUDGET_HOURS that stay free. They're applied anyway: riders keep their alerts, and the extra costs about \$0.01 an hour."
+          echo "apply=true" >> "$GITHUB_OUTPUT"
 
-      - uses: azure/login@v2
+      - if: steps.windows.outputs.apply == 'true'
+        uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Apply them as scale rules
+        if: steps.windows.outputs.apply == 'true'
         run: |
           id=$(az containerapp show -g $RESOURCE_GROUP -n $CONTAINER_APP --query id -o tsv)
           url="https://management.azure.com$id?api-version=2024-03-01"
           az rest --method get --url "$url" > app.json
-          # The commute rules, plus the http rule that wakes the API whenever someone opens the app.
-          jq '[.rules[] | {name, custom: {type: "cron", metadata: {timezone: "America/New_York", start, end, desiredReplicas: "1"}}}]
-              + [{name: "http", http: {metadata: {concurrentRequests: "10"}}}]' windows.json > rules.json
-          # Azure answers with nulls for unset fields: compare without them, so an unchanged night makes no new revision.
-          strip='walk(if type == "object" then with_entries(select(.value != null)) else . end)'
-          if jq -e --slurpfile rules rules.json "(.properties.template.scale.rules | $strip) == (\$rules[0] | $strip)" app.json > /dev/null; then
+          if [ "$(jq -r .properties.provisioningState app.json)" != Succeeded ]; then
+            echo "::warning::The container app is mid-change (a deploy?), so the scale rules are left for tomorrow."
+            exit 0
+          fi
+          # Azure answers with nulls for unset fields: dropped before comparing, and from the patch.
+          strip='def strip: walk(if type == "object" then with_entries(select(.value != null)) else . end);'
+          # The commute rules, then every rule that isn't cron as it is now: the http rule, which wakes the API
+          # whenever someone opens the app. The old cron rules (service-hours, last night's commutes) are replaced.
+          jq --slurpfile w windows.json "$strip"'
+            [$w[0].rules[] | {name, custom: {type: "cron", metadata: {timezone: "America/New_York", start, end, desiredReplicas: "1"}}}]
+            + [.properties.template.scale.rules[] | select(.custom.type != "cron") | strip]' app.json > rules.json
+          if ! jq -e 'any(.[]; .http)' rules.json > /dev/null; then
+            echo "::error::The container app has no http scale rule, so it couldn't wake for riders outside commutes. Add it back before running this."
+            exit 1
+          fi
+          if jq -e --slurpfile rules rules.json "$strip"' (.properties.template.scale.rules | strip) == $rules[0]' app.json > /dev/null; then
             echo "Scale rules unchanged."
             exit 0
           fi
-          # The whole template, so nothing else in it changes (a merge patch replaces arrays, and containers is one).
-          # Azure reads secret-backed variables back as value "" beside secretRef: drop those values, or they'd clash.
-          jq --slurpfile rules rules.json \
-            '{properties: {template: (.properties.template | .scale.rules = $rules[0]
-              | .containers[].env |= map(if .secretRef then del(.value) else . end))}}' app.json > patch.json
+          # Only template.scale, nothing else: a JSON merge patch leaves out containers, env, secrets and volumes, so
+          # a deploy at the same moment can't be rolled back and no secret is sent. (rules is an array, so it's replaced.)
+          jq --slurpfile rules rules.json "$strip"' {properties: {template: {scale: (.properties.template.scale | strip | .rules = $rules[0])}}}' \
+            app.json > patch.json
           az rest --method patch --url "$url" --body @patch.json -o none
-          echo "Scale rules updated."
+          # Check that it took and that the running image is the one from before (counts and booleans only: logs are public).
+          az rest --method get --url "$url" > after.json
+          jq -e --slurpfile before app.json '.properties.template.containers == $before[0].properties.template.containers' after.json > /dev/null \
+            || { echo "::error::The containers changed after the patch: check the app's latest revision now."; exit 1; }
+          echo "Scale rules updated: $(jq '.properties.template.scale.rules | length' after.json) rules."
