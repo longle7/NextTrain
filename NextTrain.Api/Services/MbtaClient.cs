@@ -15,9 +15,9 @@ namespace NextTrain.Api.Services
     /// </summary>
     public class MbtaClient : IMbtaClient
     {
-        // A bit longer than the app's 10 s refresh, so one rider's every other poll is answered from memory: half the
-        // MBTA calls, for times at most 15 s old (the app counts down from them on its own). Needs an MBTA API key under
-        // load (keyless limit is 20 requests/minute).
+        // Riders watching the same stop share one MBTA call every 15 s, for times at most 15 s old (the app refreshes
+        // every 30 s and counts down on its own in between). Needs an MBTA API key under load (keyless limit is 20
+        // requests/minute).
         public static readonly TimeSpan PredictionCacheDuration = TimeSpan.FromSeconds(15);
 
         // Matches the map's 10 s refresh, so trains move on every one.
@@ -225,20 +225,17 @@ namespace NextTrain.Api.Services
                 "&filter[activity]=USING_WHEELCHAIR,USING_ESCALATOR&filter[datetime]=NOW&include=facilities&fields[facility]=short_name,type" + AlertFields, AlertCacheDuration);
 
             // MBTA's summary ("Alewife escalator unavailable") doesn't say which one; the facility does:
-            // "Escalator 351: Main concourse to platform". (Same answer every time, so the cached copy can keep it.)
+            // "Escalator 351: Main concourse to platform". A copy: the cached alerts are shared with concurrent requests.
             var facilities = payload.Included.ToDictionary(f => f.Id);
-            foreach (var alert in payload.Data)
+            return payload.Data.Select(alert =>
             {
                 var facility = alert.Attributes.InformedEntity
                     .Select(e => e.Facility is null ? null : facilities.GetValueOrDefault(e.Facility))
                     .FirstOrDefault(f => f?.Attributes.ShortName is not null);
-                if (facility is not null)
-                {
-                    var type = facility.Attributes.Type.Replace('_', ' ').ToLowerInvariant();
-                    alert.Attributes.ServiceEffect = $"{char.ToUpperInvariant(type[0])}{type[1..]} {facility.Id}: {facility.Attributes.ShortName}";
-                }
-            }
-            return payload.Data;
+                if (facility is null) return alert;
+                var type = facility.Attributes.Type.Replace('_', ' ').ToLowerInvariant();
+                return alert with { Attributes = alert.Attributes with { ServiceEffect = $"{char.ToUpperInvariant(type[0])}{type[1..]} {facility.Id}: {facility.Attributes.ShortName}" } };
+            }).ToList();
         }
 
         public async Task<IReadOnlyList<MbtaAlertDto>> GetSubwayAlertsAsync()
@@ -254,11 +251,20 @@ namespace NextTrain.Api.Services
         // The fetch itself is cached, not just its answer, so requests arriving while it's under way (a trip's legs,
         // asked for all at once) wait for it rather than each asking MBTA. A failed fetch (GetFromJsonAsync throws on a
         // non-success status; a timeout cancels) is kept for FailureCacheDuration, then the next request retries.
+        // The lock makes check-and-start one step, so two requests arriving together can't both start a fetch. It's held
+        // only until the fetch is started, not while it runs. (Static: MbtaClient is created per request, the cache isn't.)
+        private static readonly Lock CacheLock = new();
+
         private Task<T> GetCachedAsync<T>(string url, TimeSpan duration) where T : new()
         {
             if (_cache.TryGetValue(url, out Task<T>? cached)) return cached!;
-            var fetch = FetchAsync<T>(url);
-            _cache.Set(url, fetch, duration);
+            Task<T> fetch;
+            lock (CacheLock)
+            {
+                if (_cache.TryGetValue(url, out cached)) return cached!;
+                fetch = FetchAsync<T>(url);
+                _cache.Set(url, fetch, duration);
+            }
             // Synchronously, so it's done before anyone awaiting the fetch resumes.
             fetch.ContinueWith(failed => _cache.Set(url, failed, FailureCacheDuration),
                 TaskContinuationOptions.NotOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously);

@@ -31,14 +31,15 @@ namespace NextTrain.Core.Services
     /// <summary>
     /// A service alert: a delay, suspension, station closure, etc.
     /// </summary>
-    public class MbtaAlertDto
+    // Records, so MbtaClient can return a changed copy (`with`) instead of editing the shared cached one.
+    public record MbtaAlertDto
     {
         public string Id { get; set; } = string.Empty;
 
         public MbtaAlertAttributesDto Attributes { get; set; } = new();
     }
 
-    public class MbtaAlertAttributesDto
+    public record MbtaAlertAttributesDto
     {
         public string Effect { get; set; } = string.Empty;        // "SUSPENSION", "DELAY", "STATION_CLOSURE", ...
 
