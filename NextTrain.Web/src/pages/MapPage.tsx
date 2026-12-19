@@ -485,7 +485,8 @@ export default function MapPage() {
   return (
     <>
       <h1 className="text-2xl font-bold">Live map</h1>
-      <Status error={mapError ?? vehicles.error ?? shapes.error ?? stations.error} />
+      {/* MapKit that failed to load comes back only with a reload; the rest load again in place. */}
+      <Status error={mapError ?? vehicles.error ?? shapes.error ?? stations.error} onRetry={mapError ? () => location.reload() : undefined} />
       <ModeSwitch bus={busMode} onSelect={(toBus) => go(new URLSearchParams(lastMapView(toBus ? 'bus' : 'subway')))} />
       {!busMode && (
         // Five chips that share the row, so all of them fit on a phone (it still scrolls on the narrowest).

@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { useOnline, useTitle } from './usePolling'
+import { retryAll, useOnline, useTitle } from './usePolling'
 import { MAJOR_SEVERITY } from './alerts'
 import { ApiError, busRouteIds, findRoute, lineLabel, routeName, stationRouteIds, type Alert, type Route, type Station } from './api'
 import { reportError } from './errors'
@@ -53,16 +53,17 @@ export function Card({ children, to }: { children: ReactNode; to?: string }) {
   )
 }
 
-/** An error box with a way out, or `rows` placeholder cards while loading. */
-export function Status({ error, loading, rows = 3 }: { error?: Error; loading?: boolean; rows?: number }) {
+/** An error box with a way out (`onRetry`, by default loading again what failed), or `rows` placeholder cards while loading. */
+export function Status({ error, loading, rows = 3, onRetry = retryAll }: { error?: Error; loading?: boolean; rows?: number; onRetry?: () => void }) {
   const online = useOnline()
   if (error) {
     return (
       <div className="flex items-center justify-between gap-3 rounded-xl bg-red-50 p-4 text-sm text-red-900 dark:bg-red-950 dark:text-red-100">
-        {/* Offline, a reload would only show the browser's error page; data refreshes by itself once back online. */}
+        {/* Offline, trying again can't work; data refreshes by itself once back online. */}
         <p>{online ? friendlyError(error) : "You're offline. NextTrain will refresh when you're back online."}</p>
         {online && (
-          <button onClick={() => location.reload()} className="shrink-0 rounded-lg bg-red-900/10 px-3 py-2 font-semibold dark:bg-white/10">
+          // Not a reload: that would start the app over and fetch everything again, not just what failed.
+          <button onClick={onRetry} className="shrink-0 rounded-lg bg-red-900/10 px-3 py-2 font-semibold dark:bg-white/10">
             Try again
           </button>
         )}

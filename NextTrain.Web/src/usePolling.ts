@@ -50,26 +50,30 @@ export function usePolling<T>(
     // briefly), then again when due. Never in the background: the next one waits for the app to be back on screen.
     const poll = () => {
       clearTimeout(timer)
-      const next = (ms: number) => {
+      const next = (ms: number | undefined) => {
         clearTimeout(timer)
-        if (intervalMs && !cancelled) timer = setTimeout(() => !document.hidden && poll(), ms)
+        if (ms && !cancelled) timer = setTimeout(() => !document.hidden && poll(), ms)
       }
       const wait = dueIn(at, intervalMs)
       if (wait) next(wait)
-      else load().then(() => intervalMs && next(retryDelay(intervalMs, failures)))
+      else load().then(() => next(nextPollIn(intervalMs, failures, !!at)))
     }
     poll()
-    const onVisible = () => !document.hidden && intervalMs && poll()
+    // Back on screen: what's due, or a one-off that failed with nothing to show (its retry waits for the app to be back).
+    const onVisible = () => !document.hidden && (intervalMs || (failures && !at)) && poll()
     document.addEventListener('visibilitychange', onVisible)
     // Back online (e.g. out of a tunnel): refetch what's due, including one-off loads that failed while offline. Through
     // poll, so a connection that keeps dropping doesn't refetch fresh data each time it comes back.
+    // "Try again" (retryAll) goes the same way.
     const onOnline = () => !document.hidden && poll()
     window.addEventListener('online', onOnline)
+    window.addEventListener(RETRY_EVENT, onOnline)
     return () => {
       cancelled = true
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('online', onOnline)
+      window.removeEventListener(RETRY_EVENT, onOnline)
     }
     // fetcher is recreated every render, so `key` (not fetcher) identifies what is being fetched; `state` is read
     // once, for the age of what this key starts with.
@@ -91,6 +95,24 @@ export function dueIn(at: Date | undefined, intervalMs: number | undefined, now 
 
 /** The wait before the next poll after `failures` failed loads in a row: doubling, up to 5 minutes (never below `intervalMs`). */
 export const retryDelay = (intervalMs: number, failures: number) => Math.max(intervalMs, Math.min(intervalMs * 2 ** failures, 5 * 60_000))
+
+// The first retry when a load failed and there's nothing to show. A sleeping API can take longer to wake than one
+// request waits (api.ts), so the rider would otherwise stare at an error until they reload.
+const FIRST_RETRY_MS = 10_000
+
+/**
+ * The wait before the next poll, after `failures` failed loads in a row; undefined for none (a one-off that worked, or
+ * that failed with last-known data showing). With nothing to show, a failure is retried soon (from 10 seconds,
+ * doubling up to 5 minutes), even a one-off's or one polled only daily.
+ */
+export function nextPollIn(intervalMs: number | undefined, failures: number, showing: boolean): number | undefined {
+  if (failures && !showing) return retryDelay(Math.min(intervalMs ?? FIRST_RETRY_MS, FIRST_RETRY_MS), failures - 1)
+  return intervalMs && retryDelay(intervalMs, failures)
+}
+
+const RETRY_EVENT = 'nexttrain-retry'
+/** Every poll on screen tries again now if it's due (a failed one is): the error box's "Try again", without a reload. */
+export const retryAll = () => window.dispatchEvent(new Event(RETRY_EVENT))
 
 /** The error worth a red box: only when there's nothing to show. With last-known data, pages say how old it is instead. */
 export const failure = <T,>(poll: PollState<T>) => (poll.data === undefined ? poll.error : undefined)

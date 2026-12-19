@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { dueIn, retryDelay } from './usePolling'
+import { dueIn, nextPollIn, retryDelay } from './usePolling'
 
 const now = Date.parse('2026-10-17T08:00:00Z')
 const ago = (ms: number) => new Date(now - ms)
@@ -29,4 +29,24 @@ it.each([
   [10 * 60_000, 2, 10 * 60_000], // planned changes: already longer than the cap, so never sooner
 ])('polls every %i ms after %i failures in a row with a wait of %i ms', (intervalMs, failures, expected) => {
   expect(retryDelay(intervalMs, failures)).toBe(expected)
+})
+
+it.each([
+  [undefined, 1, 10_000], // a one-off (a station's details) that failed while the API was waking up
+  [undefined, 2, 20_000],
+  [undefined, 6, 300_000], // capped at 5 minutes
+  [30_000, 1, 10_000], // train times with nothing showing yet: sooner than the usual failure wait
+  [24 * 3600_000, 1, 10_000], // a daily poll with nothing to show doesn't wait a day
+])('retries a load every %s ms that failed %i times in a row with nothing to show after %i ms', (intervalMs, failures, expected) => {
+  expect(nextPollIn(intervalMs, failures, false)).toBe(expected)
+})
+
+it('does not load a one-off again once it worked, or when it failed with last-known data showing', () => {
+  expect(nextPollIn(undefined, 0, true)).toBeUndefined()
+  expect(nextPollIn(undefined, 2, true)).toBeUndefined()
+})
+
+it('keeps the usual interval and failure backoff while something is showing', () => {
+  expect(nextPollIn(30_000, 0, true)).toBe(30_000)
+  expect(nextPollIn(30_000, 2, true)).toBe(120_000)
 })
