@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { alertsFor, majorAlert, plannedFor } from '../alerts'
 import {
@@ -32,12 +32,14 @@ export default function HomePage() {
   if (query.trim() && !searched) setSearched(true)
   const busStops = usePolling(searched ? getBusStops : noStops, searched ? '/bus-stops' : 'bus-stops|none', undefined, { remember: false })
   const [places, setPlaces] = useState<Suggestion[]>([])
-  // Stations first, then bus routes by number ("66"), then bus stops, then addresses and places.
-  const results = stations.data ? searchStations(stations.data, query) : []
-  const routeResults = routes.data ? searchRoutes(routes.data, query) : []
+  // Stations first, then bus routes by number ("66"), then bus stops, then addresses and places. From the query a moment
+  // behind the box, so typing stays smooth while ~6,600 bus stops are searched (a few ms a key on a phone).
+  const search = useDeferredValue(query)
+  const results = stations.data ? searchStations(stations.data, search) : []
+  const routeResults = routes.data ? searchRoutes(routes.data, search) : []
   // "66" means route 66, not 665 Broadway: an exact route number shows just the route.
-  const exactRoute = routeResults.some((r) => (r.shortName || r.id).toLowerCase() === query.trim().toLowerCase())
-  const stopResults = busStops.data && !exactRoute ? searchStations(busStops.data, query, 6) : []
+  const exactRoute = routeResults.some((r) => (r.shortName || r.id).toLowerCase() === search.trim().toLowerCase())
+  const stopResults = useMemo(() => (busStops.data && !exactRoute ? searchStations(busStops.data, search, 6) : []), [busStops.data, exactRoute, search])
   const placeResults = exactRoute || !query.trim() ? [] : places
   const nothingFound = !!stations.data && !!busStops.data && results.length + routeResults.length + stopResults.length + placeResults.length === 0
   useTitle(undefined)
