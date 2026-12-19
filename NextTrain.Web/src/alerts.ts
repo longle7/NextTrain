@@ -45,7 +45,10 @@ const bostonWeekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZ
 function weekdaysOf(alert: Alert): string[] {
   const days = new Set<string>()
   const last = alert.end ? serviceDayEnd(alert.end) : Infinity
-  for (let time = Date.parse(alert.start!); days.size < 7 && time <= last; time += 86_400_000) days.add(bostonWeekday.format(time))
+  // Every 12 hours, and the last moment: a day ending earlier than the start's time of day, or shortened by the clocks
+  // going forward, is still seen.
+  for (let time = Date.parse(alert.start!); days.size < 7 && time <= last; time += 43_200_000) days.add(bostonWeekday.format(time))
+  if (last !== Infinity) days.add(bostonWeekday.format(last))
   return [...days]
 }
 

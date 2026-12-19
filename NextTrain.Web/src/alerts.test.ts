@@ -75,4 +75,17 @@ describe('plannedFor', () => {
     expect(plannedFor(upcoming, { routeIds: ['Red'], stopId: 'place-alfcl' }, 'Tue', now)).toBeUndefined() // Park Street only
     expect(plannedFor([redNextMonth], { routeIds: ['Red'] }, 'Mon,Tue,Wed,Thu,Fri,Sat,Sun', now)).toBeUndefined()
   })
+
+  it('counts the last day of a change that ends earlier in the day than it started', () => {
+    // Friday 8:45 PM to Saturday 8:45 PM: Saturday's commute is hit, though the change ends before 8:45 PM came round.
+    const orangeOvernight = planned('orange-overnight', '2026-10-16T20:45:00-04:00', '2026-10-17T20:45:00-04:00', entity('Orange'))
+    expect(plannedFor([orangeOvernight], { routeIds: ['Orange'] }, 'Sat', now)?.id).toBe('orange-overnight')
+  })
+
+  it('counts every day across the spring clock change', () => {
+    // Saturday 11:30 PM, 6 March 2027 to Monday 3 AM: Sunday the 7th loses an hour at 2 AM but is still covered.
+    const marchNow = new Date('2027-03-01T12:00:00-05:00')
+    const greenWeekend = planned('green-weekend', '2027-03-06T23:30:00-05:00', '2027-03-08T03:00:00-04:00', entity('Green-E'))
+    expect(plannedFor([greenWeekend], { routeIds: ['Green-E'] }, 'Sun', marchNow)?.id).toBe('green-weekend')
+  })
 })
