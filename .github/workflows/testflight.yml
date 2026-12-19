@@ -29,6 +29,10 @@ on:
         description: Send this existing build number to testers instead of building a new one (optional)
         default: ''
 
+# Reads the code; everything Apple-side uses the App Store Connect key, never the GitHub token.
+permissions:
+  contents: read
+
 env:
   TEAM_ID: 3CXXU244US # Apple Developer team (public, not a secret)
   BUNDLE_ID: com.longledev.nexttrain
