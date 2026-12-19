@@ -9,7 +9,8 @@ namespace NextTrain.Api.Services
     /// Delay notifications. Every minute: the commutes that are on, or start within 30 minutes (Boston time), of riders
     /// with notifications on; the major alerts on each one's line, station, and direction (as its Home card shows them);
     /// one notification per rider and alert. Off until an APNs key is configured (see ApnsSender).
-    /// The API keeps one copy running during service hours (its scale rule), so this runs whenever trains do.
+    /// The API keeps one copy running from Lead before each commute to its end (cron scale rules the wake-windows
+    /// workflow writes nightly from GET /ops/wake-windows), so this runs whenever a commute needs it.
     /// ponytail: assumes one copy; with more, two could send the same alert. Claim alerts in the database first if it scales out.
     /// </summary>
     public class DelayNotifier : BackgroundService
