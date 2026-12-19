@@ -64,9 +64,9 @@ export default function HomePage() {
   }
 
   const openTopResult = () => {
-    if (results[0]) navigate(`/stations/${results[0].mbtaStopId}`)
+    if (results[0]) navigate(`/stations/${results[0].mbtaStopId}`, { state: { station: results[0] } })
     else if (routeResults[0]) navigate(`/lines/${routeResults[0].id}`)
-    else if (stopResults[0]) navigate(`/stations/${stopResults[0].mbtaStopId}`)
+    else if (stopResults[0]) navigate(`/stations/${stopResults[0].mbtaStopId}`, { state: { station: stopResults[0] } })
     else if (placeResults[0]) void planTo(placeResults[0])
   }
 
@@ -364,7 +364,7 @@ function NextTrains({ station, routes, alerts }: { station: Station; routes: Rou
   const alert = alerts && majorAlert(alertsFor(alerts, { routeIds: stationRouteIds(station), stopId: station.mbtaStopId }))
 
   return (
-    <Link to={`/stations/${station.mbtaStopId}`} className="mt-2 block border-t border-neutral-100 pt-2 dark:border-neutral-800">
+    <Link to={`/stations/${station.mbtaStopId}`} state={{ station }} className="mt-2 block border-t border-neutral-100 pt-2 dark:border-neutral-800">
       {alert && (
         <p className="flex items-start gap-1.5 py-1 text-sm font-semibold text-amber-700 dark:text-amber-400">
           <WarningIcon className="mt-0.5 size-4 shrink-0" />

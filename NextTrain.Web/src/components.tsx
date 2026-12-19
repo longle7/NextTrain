@@ -120,7 +120,8 @@ export function StationLink({ station, routes, hideRoute, detail }: {
   // Then its buses, a few at most: a busway can have 15.
   const buses = busRouteIds(station).filter((id) => id !== hideRoute).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
   return (
-    <Link to={`/stations/${station.mbtaStopId}`} className="flex min-h-11 flex-1 items-center justify-between gap-2 py-1 hover:underline">
+    // The station goes along, so its page needn't fetch it again (StationPage).
+    <Link to={`/stations/${station.mbtaStopId}`} state={{ station }} className="flex min-h-11 flex-1 items-center justify-between gap-2 py-1 hover:underline">
       <span>
         <StopName station={station} />
         {station.isAccessible && (
