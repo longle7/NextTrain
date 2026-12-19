@@ -196,6 +196,8 @@ public class CommutesEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await bob.PutAsJsonAsync("/me/live-activity", Activity('b'))).StatusCode); // not Bob's commute
         Assert.Equal(HttpStatusCode.BadRequest, (await alice.PutAsJsonAsync("/me/live-activity", Activity('a', DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds()))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await alice.PutAsJsonAsync("/me/live-activity", Activity('z'))).StatusCode); // not hex
+        // Milliseconds where seconds belong (a client bug) are past any date .NET can hold: a 400, not a crash.
+        Assert.Equal(HttpStatusCode.BadRequest, (await alice.PutAsJsonAsync("/me/live-activity", Activity('a', DateTimeOffset.UtcNow.AddMinutes(30).ToUnixTimeMilliseconds() * 1000))).StatusCode);
 
         Assert.Equal(HttpStatusCode.NoContent, (await alice.PutAsJsonAsync("/me/live-activity", Activity('a'))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await alice.PutAsJsonAsync("/me/live-activity", Activity('c'))).StatusCode); // a new one replaces it
