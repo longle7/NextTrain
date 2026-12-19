@@ -38,9 +38,10 @@ namespace NextTrain.Api.Services
             return station;
         }
 
-        // The stations and stops with these IDs, by ID; unknown IDs are left out.
+        // The stations and stops with these IDs, by ID; unknown IDs are left out. None asked for: no query (EF would still
+        // send one, "WHERE 0").
         public async Task<Dictionary<string, Station>> GetByMbtaStopIdsAsync(string[] mbtaStopIds) =>
-            await Stations.Where(s => mbtaStopIds.Contains(s.MbtaStopId)).ToDictionaryAsync(s => s.MbtaStopId);
+            mbtaStopIds.Length == 0 ? new Dictionary<string, Station>() : await Stations.Where(s => mbtaStopIds.Contains(s.MbtaStopId)).ToDictionaryAsync(s => s.MbtaStopId);
 
         // Every subway station, or every stop on one route (subway or bus; with a direction, only that direction's), A-Z.
         public async Task<IReadOnlyList<Station>> GetAllStationsAsync(string? routeId = null, int? directionId = null) =>
