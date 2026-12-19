@@ -119,9 +119,13 @@ public class BusEndpointTests : IDisposable
         Assert.Equal(new[] { "17091", "1" }, stops.Select(s => s.MbtaStopId)); // A-Z by name; South Station is in /stations
         Assert.Equal(new BusStopResponse("17091", "Terminal A", 42.36574, -71.01746, "741:1", null, null), stops[0]);
         Assert.Equal("Dunkin'", stops[1].Landmark); // so riders can tell same-named stops apart
-        using var json = JsonDocument.Parse(await _client.GetStringAsync("/bus-stops"));
+        var body = await _client.GetStringAsync("/bus-stops"); // the second call: from memory, byte for byte the same
+        Assert.Equal(await response.Content.ReadAsStringAsync(), body);
+        Assert.StartsWith("""[{"mbtaStopId":"17091","name":"Terminal A","latitude":42.36574,"longitude":-71.01746,"busRoutes":"741:1","isAccessible":null},""", body);
+        using var json = JsonDocument.Parse(body);
         Assert.False(json.RootElement[0].TryGetProperty("landmark", out _)); // left out where there's none
         Assert.Equal("public, max-age=3600", response.Headers.CacheControl?.ToString());
+        Assert.Equal("application/json; charset=utf-8", response.Content.Headers.ContentType?.ToString());
     }
 
     [Fact]

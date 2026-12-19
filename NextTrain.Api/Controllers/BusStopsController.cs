@@ -1,6 +1,8 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 using NextTrain.Api.Services;
 using NextTrain.Core.Domain;
 
@@ -16,15 +18,21 @@ namespace NextTrain.Api.Controllers
     public class BusStopsController : ControllerBase
     {
         // GET /bus-stops. Stops change at most daily: kept in memory for 10 minutes here, and an hour in the app.
+        // Kept as the finished JSON (~213 KB), written with the same options MVC uses, so each request is a copy of bytes
+        // rather than serializing 7,000 stops again.
         [HttpGet]
-        public async Task<IReadOnlyList<BusStopResponse>> GetAll([FromServices] StationLookupService lookup, [FromServices] IMemoryCache cache)
+        [ProducesResponseType<IReadOnlyList<BusStopResponse>>(StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetAll(
+            [FromServices] StationLookupService lookup, [FromServices] IMemoryCache cache, [FromServices] IOptions<JsonOptions> json)
         {
             Response.Headers.CacheControl = "public, max-age=3600";
-            return await cache.GetOrCreateAsync("bus-stops", async entry =>
+            var bytes = await cache.GetOrCreateAsync("bus-stops", async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10);
-                return (await lookup.GetBusStopsAsync()).Select(BusStopResponse.From).ToList();
-            }) ?? [];
+                var stops = (await lookup.GetBusStopsAsync()).Select(BusStopResponse.From).ToList();
+                return JsonSerializer.SerializeToUtf8Bytes(stops, json.Value.JsonSerializerOptions);
+            });
+            return File(bytes!, "application/json; charset=utf-8");
         }
     }
 
