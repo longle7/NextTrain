@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,8 +19,9 @@ namespace NextTrain.Api.Controllers
     public class BusStopsController : ControllerBase
     {
         // GET /bus-stops. Stops change at most daily: kept in memory for 10 minutes here, and an hour in the app.
-        // Kept as the finished JSON (~213 KB), written with the same options MVC uses, so each request is a copy of bytes
-        // rather than serializing 7,000 stops again.
+        // Kept as the finished JSON (~213 KB), written as MVC writes it, so each request is a copy of bytes rather than
+        // serializing 7,000 stops again. MVC's writer leaves characters like ' and é unescaped when no encoder is set, so
+        // the same is done here: older apps get the exact bytes they got before.
         [HttpGet]
         [ProducesResponseType<IReadOnlyList<BusStopResponse>>(StatusCodes.Status200OK)]
         public async Task<IActionResult> GetAll(
@@ -30,7 +32,9 @@ namespace NextTrain.Api.Controllers
             {
                 entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10);
                 var stops = (await lookup.GetBusStopsAsync()).Select(BusStopResponse.From).ToList();
-                return JsonSerializer.SerializeToUtf8Bytes(stops, json.Value.JsonSerializerOptions);
+                var options = json.Value.JsonSerializerOptions;
+                return JsonSerializer.SerializeToUtf8Bytes(stops,
+                    new JsonSerializerOptions(options) { Encoder = options.Encoder ?? JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
             });
             return File(bytes!, "application/json; charset=utf-8");
         }
