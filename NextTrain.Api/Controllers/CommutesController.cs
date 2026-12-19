@@ -115,21 +115,10 @@ namespace NextTrain.Api.Controllers
             return CommuteResponse.From(commute);
         }
 
-        // DELETE /commutes/5
+        // DELETE /commutes/5. One statement: nothing to load first (it used to read the commute and its three stations).
         [HttpDelete("{id:int}")]
-        public async Task<IActionResult> Delete(int id, [FromHeader(Name = "X-User-Id"), Required, MaxLength(100)] string userId)
-        {
-            var commute = await FindAsync(id, userId);
-            if (commute is null)
-            {
-                return NotFound();
-            }
-
-            _db.UserCommutes.Remove(commute);
-            await _db.SaveChangesAsync();
-
-            return NoContent();
-        }
+        public async Task<IActionResult> Delete(int id, [FromHeader(Name = "X-User-Id"), Required, MaxLength(100)] string userId) =>
+            await _db.UserCommutes.Where(c => c.Id == id && c.UserId == userId).ExecuteDeleteAsync() == 0 ? NotFound() : NoContent();
 
         // Another user's commute is reported as 404, so IDs don't leak.
         private Task<UserCommute?> FindAsync(int id, string userId, bool tracked = true) =>
