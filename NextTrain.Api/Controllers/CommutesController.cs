@@ -255,7 +255,7 @@ namespace NextTrain.Api.Controllers
         [Range(0, 1)] int DirectionId,
         TimeOnly WindowStart,
         TimeOnly WindowEnd,
-        string ActiveDays = "Mon,Tue,Wed,Thu,Fri",
+        [Required(AllowEmptyStrings = true)] string ActiveDays = "Mon,Tue,Wed,Thu,Fri", // null would crash the Split; "" gets the list message
         [MaxLength(50)] string? TransferStopId = null,
         [RegularExpression(StationRoutes.RouteIdPattern)] string? TransferRouteId = null,
         [Range(0, 1)] int? TransferDirectionId = null,

@@ -93,8 +93,9 @@ namespace NextTrain.Api.Controllers
         }
     }
 
-    // Live Activity push tokens are hex too, and longer. EndsAt is Unix seconds: when the commute window ends.
-    public record LiveActivityRequest(int CommuteId, [Required, RegularExpression("^[0-9a-fA-F]{64,400}$")] string Token, long EndsAt);
+    // Live Activity push tokens are hex too, and longer. EndsAt is Unix seconds: when the commute window ends. The range
+    // is what DateTimeOffset.FromUnixTimeSeconds takes after 1970 (to the end of year 9999); past it, that throws (a 500).
+    public record LiveActivityRequest(int CommuteId, [Required, RegularExpression("^[0-9a-fA-F]{64,400}$")] string Token, [Range(0, 253402300799)] long EndsAt);
 
     // Apple's device tokens are hex (64 characters today; Apple says they may grow).
     public record PushTokenRequest([Required, RegularExpression("^[0-9a-fA-F]{64,200}$")] string Token);
