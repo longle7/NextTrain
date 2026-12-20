@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -285,8 +286,8 @@ public class PublicEndpointInputTests : IDisposable
     {
         var expected = ParkStreetJson.Replace("ID", StationId("place-pktrm").ToString());
 
-        Assert.Equal(expected, await _client.GetStringAsync("/stations/place-pktrm"));
-        Assert.Equal($"[{expected}]", await _client.GetStringAsync("/stations?route=Red"));
+        JsonAssert.Same(expected, await _client.GetStringAsync("/stations/place-pktrm"));
+        JsonAssert.Same($"[{expected}]", await _client.GetStringAsync("/stations?route=Red"));
     }
 
     [Fact]
@@ -309,7 +310,7 @@ public class PublicEndpointInputTests : IDisposable
 
         var json = await _client.GetStringAsync("/stations/place-pktrm/predictions");
 
-        Assert.Equal(
+        JsonAssert.Same(
             """[{"routeId":"Green-B","directionId":1,"departureTime":"2026-10-10T12:02:00-04:00"},{"routeId":"Red","directionId":0,"departureTime":"2026-10-10T12:05:00-04:00"}]""",
             json);
     }
@@ -324,7 +325,7 @@ public class PublicEndpointInputTests : IDisposable
                 DirectionNames = ["South", "North"], DirectionDestinations = ["Ashmont/Braintree", "Alewife"] },
         });
 
-        Assert.Equal(
+        JsonAssert.Same(
             """[{"id":"Red","name":"Red Line","color":"#DA291C","textColor":"#FFFFFF","directionNames":["South","North"],"directionDestinations":["Ashmont/Braintree","Alewife"],"type":"subway","shortName":""}]""",
             await _client.GetStringAsync("/routes"));
     }
@@ -342,7 +343,7 @@ public class PublicEndpointInputTests : IDisposable
             },
         });
 
-        Assert.Equal(
+        JsonAssert.Same(
             """[{"id":"613","effect":"SHUTTLE","severity":7,"summary":"Red Line shuttle","header":"Shuttle buses replace Red Line trains","description":null,"timeframe":null,"url":null,"entities":[{"routeId":"Red","stopId":"place-pktrm","directionId":0}]}]""",
             await _client.GetStringAsync("/alerts"));
     }
@@ -352,8 +353,18 @@ public class PublicEndpointInputTests : IDisposable
     {
         _mbta.Vehicles.Add(new MbtaVehicle("R-1", "Red", 0, 42.35, -71.06, 90, "STOPPED_AT", "Park Street", "place-pktrm", []));
 
-        Assert.Equal(
+        JsonAssert.Same(
             """[{"id":"R-1","routeId":"Red","directionId":0,"latitude":42.35,"longitude":-71.06,"bearing":90,"currentStatus":"STOPPED_AT","stopName":"Park Street","stationId":"place-pktrm","cars":[]}]""",
             await _client.GetStringAsync("/vehicles"));
     }
+}
+
+/// <summary>
+/// Same JSON as older apps read: every field, value, null and array order, but not the order of an object's
+/// properties, which apps never rely on (a reordered record shouldn't fail these tests).
+/// </summary>
+internal static class JsonAssert
+{
+    public static void Same(string expected, string actual) =>
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected), JsonNode.Parse(actual)), $"Expected {expected}\nActual   {actual}");
 }

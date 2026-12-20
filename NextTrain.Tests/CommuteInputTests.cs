@@ -310,8 +310,8 @@ public class CommuteInputTests : IDisposable
 
         var expected = $$"""{"id":{{id}},"mbtaStopId":"place-pktrm","stationName":"Park Street","routeId":"Red","directionId":0,"windowStart":"07:45:00","windowEnd":"08:15:00","activeDays":"Mon,Tue,Wed,Thu,Fri"}""";
         Assert.Equal($"/commutes/{id}", created.Headers.Location?.AbsolutePath);
-        Assert.Equal(expected, await alice.GetStringAsync($"/commutes/{id}"));
-        Assert.Equal($"[{expected}]", await alice.GetStringAsync("/commutes"));
+        JsonAssert.Same(expected, await alice.GetStringAsync($"/commutes/{id}"));
+        JsonAssert.Same($"[{expected}]", await alice.GetStringAsync("/commutes"));
     }
 
     [Fact]
@@ -410,22 +410,19 @@ public class CommuteInputTests : IDisposable
         Assert.Equal(expected, response.StatusCode);
     }
 
-    // Seconds from now: 0 (already over), just past a day, and values DateTimeOffset can't represent at all.
-    public static TheoryData<long> BadEndsAt => new()
-    {
-        DateTimeOffset.UtcNow.AddSeconds(-1).ToUnixTimeSeconds(),
-        DateTimeOffset.UtcNow.AddHours(24).AddMinutes(5).ToUnixTimeSeconds(),
-        0,
-        -1,
-        long.MaxValue,
-        long.MinValue,
-        253402300800, // one second after the year 9999
-    };
-
+    // Already over, just past a day (seconds from now, worked out when the test runs, not when xunit lists the cases),
+    // and Unix times DateTimeOffset can't represent at all.
     [Theory]
-    [MemberData(nameof(BadEndsAt))]
-    public async Task LiveActivity_EndsAtOutsideTheNextDay_Returns400(long endsAt)
+    [InlineData(-1L, true)]
+    [InlineData(24L * 3600 + 300, true)]
+    [InlineData(0L, false)]
+    [InlineData(-1L, false)]
+    [InlineData(long.MaxValue, false)]
+    [InlineData(long.MinValue, false)]
+    [InlineData(253402300800L, false)] // one second after the year 9999
+    public async Task LiveActivity_EndsAtOutsideTheNextDay_Returns400(long value, bool fromNow)
     {
+        var endsAt = fromNow ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() + value : value;
         using var alice = ClientFor("alice");
         var id = await CreateAsync(alice);
 
