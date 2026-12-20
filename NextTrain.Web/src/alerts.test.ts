@@ -75,4 +75,34 @@ describe('plannedFor', () => {
     expect(plannedFor(upcoming, { routeIds: ['Red'], stopId: 'place-alfcl' }, 'Tue', now)).toBeUndefined() // Park Street only
     expect(plannedFor([redNextMonth], { routeIds: ['Red'] }, 'Mon,Tue,Wed,Thu,Fri,Sat,Sun', now)).toBeUndefined()
   })
+
+  it('ends a Friday change at 3 AM Saturday on Friday, the service day it belongs to', () => {
+    const orangeFriday = planned('orange-friday', '2026-10-16T03:00:00-04:00', '2026-10-17T03:00:00-04:00', entity('Orange'))
+    expect(plannedFor([orangeFriday], { routeIds: ['Orange'] }, 'Sat', now)).toBeUndefined()
+    expect(plannedFor([orangeFriday], { routeIds: ['Orange'] }, 'Fri', now)?.id).toBe('orange-friday')
+  })
+
+  it('skips a change sent without a start, instead of counting it as today', () => {
+    const { start: _, ...noStart } = planned('no-start', '2026-10-13T03:00:00-04:00', null, entity('Red'))
+    expect(plannedFor([noStart], { routeIds: ['Red'] }, 'Mon,Tue,Wed,Thu,Fri,Sat,Sun', now)).toBeUndefined()
+  })
+})
+
+describe('alerts MBTA sends without the usual parts', () => {
+  it('an alert naming no route, stop, or direction at all touches nothing', () => {
+    const empty = alert('no-entities', 9, 'SUSPENSION')
+    expect(alertsFor([empty], { routeIds: ['Red'] })).toEqual([])
+    expect(alertsFor([empty], { routeIds: ['Red'], stopId: 'place-pktrm', directionId: 0 })).toEqual([])
+  })
+
+  it('an effect it does not know sorts after the known ones of equal severity', () => {
+    const elevator = alert('elevator', 7, 'ELEVATOR_CLOSURE', entity('Red'))
+    const shuttle = alert('shuttle', 7, 'SHUTTLE', entity('Red'))
+    expect(ids(alertsFor([elevator, shuttle], { routeIds: ['Red'] }))).toEqual(['shuttle', 'elevator'])
+  })
+
+  it('majorAlert finds nothing in an empty list or among minor issues only', () => {
+    expect(majorAlert([])).toBeUndefined()
+    expect(majorAlert([savinStairs])).toBeUndefined()
+  })
 })

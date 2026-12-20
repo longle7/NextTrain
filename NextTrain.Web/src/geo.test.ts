@@ -1,6 +1,26 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Station } from './api'
-import { boundsOf, distanceMiles, locationRemembered, nearestStations, rememberLocation, tripStops, tripStopsParam, walkLabel, walkMinutes } from './geo'
+import {
+  boundsOf, currentPosition, distanceMiles, locationAllowed, locationErrorMessage, locationRemembered, nearestStations, rememberLocation, tripStops,
+  tripStopsParam, walkLabel, walkMinutes,
+} from './geo'
+
+// The iPhone app's location plugin, and whether we're in the app or on the website.
+const device = vi.hoisted(() => ({
+  native: false,
+  permission: 'prompt' as string,
+  position: undefined as { coords: { latitude: number; longitude: number } } | undefined, // undefined: no fix
+}))
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => device.native } }))
+vi.mock('@capacitor/geolocation', () => ({
+  Geolocation: {
+    getCurrentPosition: async () => {
+      if (!device.position) throw new Error('Location unavailable')
+      return device.position
+    },
+    checkPermissions: async () => ({ location: device.permission }),
+  },
+}))
 
 const station = (mbtaStopId: string, latitude: number, longitude: number): Station => ({
   mbtaStopId, name: mbtaStopId, latitude, longitude, routeId: 'Red', averageWeekdayBoardings: null, isAccessible: null,
@@ -97,5 +117,83 @@ describe('tripStops', () => {
     expect(walkMinutes(0.4)).toBe(10) // as in "0.4 mi · 10 min walk"
     expect(walkMinutes(0.5)).toBe(13)
     expect(tripStopsParam([{ station: parkStreet, miles: 0.02 }, { station: busStop(1), miles: 0.4 }])).toBe('place-pktrm:1,bus1:10')
+  })
+})
+
+describe('finding the phone', () => {
+  const stored = new Map<string, string>()
+  const parkStreetFix = { coords: { latitude: 42.3564, longitude: -71.0624, accuracy: 10 } }
+  beforeEach(() => {
+    stored.clear()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => stored.get(k) ?? null,
+      setItem: (k: string, v: string) => stored.set(k, v),
+      removeItem: (k: string) => stored.delete(k),
+    })
+    Object.assign(device, { native: false, permission: 'prompt', position: undefined })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  // The browser's geolocation: answers with a fix or with a GeolocationPositionError code.
+  const browserLocation = (answer: { coords: object } | { code: number }, permission?: string) =>
+    vi.stubGlobal('navigator', {
+      geolocation: {
+        getCurrentPosition: (ok: (p: object) => void, fail: (e: object) => void) =>
+          'code' in answer ? fail({ ...answer, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }) : ok(answer),
+      },
+      permissions: permission ? { query: async () => ({ state: permission }) } : undefined,
+    })
+
+  it('on the website, gives the fix and remembers that location works', async () => {
+    browserLocation(parkStreetFix)
+    expect(await currentPosition()).toMatchObject({ latitude: 42.3564, longitude: -71.0624 })
+    expect(locationRemembered()).toBe(true)
+  })
+
+  it('on the website, forgets location when the rider refuses it, but not when there is just no fix', async () => {
+    stored.set('nexttrain.location', 'on')
+    browserLocation({ code: 3 })
+    await expect(currentPosition()).rejects.toMatchObject({ code: 3 })
+    expect(locationRemembered()).toBe(true)
+    browserLocation({ code: 1 })
+    const refused = (await currentPosition().catch((e: unknown) => e)) as GeolocationPositionError
+    expect(locationRemembered()).toBe(false)
+    expect(locationErrorMessage(refused)).toMatch(/allow it in Settings/)
+  })
+
+  it('in the iPhone app, asks iOS and keeps only the coordinates', async () => {
+    Object.assign(device, { native: true, position: parkStreetFix })
+    expect(await currentPosition()).toEqual({ latitude: 42.3564, longitude: -71.0624 })
+    expect(locationRemembered()).toBe(true)
+  })
+
+  it.each([
+    ['denied', 1, /allow it in Settings/, false],
+    ['granted', 2, /Try again in a moment/, true], // allowed, but no fix (indoors, or too slow)
+  ])('in the iPhone app, with location %s and no fix, fails with code %i', async (permission, code, message, stillRemembered) => {
+    stored.set('nexttrain.location', 'on')
+    Object.assign(device, { native: true, permission })
+    const error = (await currentPosition().catch((e: unknown) => e)) as GeolocationPositionError
+    expect(error.code).toBe(code)
+    expect(locationErrorMessage(error)).toMatch(message)
+    expect(locationRemembered()).toBe(stillRemembered)
+  })
+
+  it.each([
+    ['iOS has granted it', true, 'granted', undefined, true],
+    ['iOS has not been asked', true, 'prompt', undefined, false],
+    ['the browser says granted', false, 'prompt', 'granted', true],
+    ['the browser says prompt', false, 'prompt', 'prompt', false],
+    ['the browser has no Permissions API (older Safari)', false, 'prompt', undefined, false],
+  ])('finds you without a tap only when %s', async (_, native, permission, browserPermission, expected) => {
+    Object.assign(device, { native, permission })
+    browserLocation(parkStreetFix, browserPermission)
+    expect(await locationAllowed()).toBe(expected)
+  })
+
+  it('on the website, finds you without asking when location worked here before', async () => {
+    stored.set('nexttrain.location', 'on')
+    browserLocation(parkStreetFix)
+    expect(await locationAllowed()).toBe(true)
   })
 })

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { dueIn, retryDelay } from './usePolling'
+import { dueIn, failure, retryDelay } from './usePolling'
 
 const now = Date.parse('2026-10-17T08:00:00Z')
 const ago = (ms: number) => new Date(now - ms)
@@ -29,4 +29,15 @@ it.each([
   [10 * 60_000, 2, 10 * 60_000], // planned changes: already longer than the cap, so never sooner
 ])('polls every %i ms after %i failures in a row with a wait of %i ms', (intervalMs, failures, expected) => {
   expect(retryDelay(intervalMs, failures)).toBe(expected)
+})
+
+it('treats an interval of 0 like a one-off load: always due', () => {
+  expect(dueIn(ago(1_000), 0, now)).toBe(0)
+})
+
+it('shows an error only when there is nothing else to show', () => {
+  const error = new Error('MBTA live data is temporarily unavailable.')
+  expect(failure({ data: undefined, error, updatedAt: undefined })).toBe(error)
+  expect(failure({ data: [], error, updatedAt: ago(90_000) })).toBeUndefined() // an empty list is still an answer
+  expect(failure({ data: undefined, error: undefined, updatedAt: undefined })).toBeUndefined() // still loading
 })
