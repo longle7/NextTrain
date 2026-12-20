@@ -289,10 +289,10 @@ describe('route names', () => {
   const red: Route = { ...bus, id: 'Red', name: 'Red Line', type: 'subway', shortName: '' }
 
   it.each([
-    ['741', bus, 'Route SL1'],
-    ['Red', red, 'Red Line'],
-    ['Green-E', undefined, 'Green-E'], // before routes load: the ID, never "undefined"
-  ])('routeName(%s) is %s', (id, route, expected) => {
+    ['741', 'Route SL1', bus],
+    ['Red', 'Red Line', red],
+    ['Green-E', 'Green-E', undefined], // before routes load: the ID, never "undefined"
+  ])('routeName(%s) is %s', (id, expected, route) => {
     expect(routeName(id, route)).toBe(expected)
   })
 
