@@ -163,4 +163,61 @@ public class BusImportTests
         await new StationImportService(mbta, db).ImportStationsAsync();
         Assert.Equal(before, await db.Stations.CountAsync());
     }
+
+    [Fact]
+    public async Task Reimport_WithAHalfEmptyAnswer_ChangesNoStopsBuses()
+    {
+        using var db = TestDb.CreateClean();
+        var mbta = Mbta();
+        await new StationImportService(mbta, db).ImportStationsAsync();
+
+        // MBTA glitch: only route 10 answers (1 of 5 bus-only stops). SL1 still runs to South Station.
+        mbta.StopsByRouteDirection.Clear();
+        mbta.StopsByRouteDirection[("10", 0)] = new() { Stop("1000", "Andrew Square Renamed") };
+        await new StationImportService(mbta, db).ImportStationsAsync();
+
+        db.ChangeTracker.Clear();
+        Assert.Equal("741:1", (await db.Stations.SingleAsync(s => s.MbtaStopId == "place-sstat")).BusRoutes);
+        Assert.Equal("1:0,1:1", (await db.Stations.SingleAsync(s => s.MbtaStopId == "place-nubn")).BusRoutes);
+        Assert.Equal("Andrew Square", (await db.Stations.SingleAsync(s => s.MbtaStopId == "1000")).Name);
+    }
+
+    [Fact]
+    public async Task Import_SkipsBusStopsWithoutCoordinates_AndKeepsTheRest()
+    {
+        using var db = TestDb.CreateClean();
+        var mbta = Mbta();
+        mbta.StopsByRouteDirection[("10", 0)].Add(new MbtaStopDto { Id = "no-place", Attributes = new() { Name = "Nowhere" } });
+
+        await new StationImportService(mbta, db).ImportStationsAsync();
+
+        Assert.False(await db.Stations.AnyAsync(s => s.MbtaStopId == "no-place"));
+        Assert.True(await db.Stations.AnyAsync(s => s.MbtaStopId == "1000"));
+    }
+
+    [Fact]
+    public async Task Import_AsksForEverySubwayLine_IncludingMattapan_AndEachBusRouteBothWays()
+    {
+        using var db = TestDb.CreateClean();
+        var mbta = new RecordingMbta();
+        mbta.BusRoutes.AddRange(new[] { Route("741"), Route("1") });
+
+        await new StationImportService(mbta, db).ImportStationsAsync();
+
+        Assert.Equal(StationImportService.SubwayRoutes.Select(r => (r, (int?)null)), mbta.Asked.Where(a => a.Direction is null));
+        Assert.Contains("Mattapan", StationImportService.SubwayRoutes);
+        Assert.Equal(new[] { ("1", (int?)0), ("1", 1), ("741", 0), ("741", 1) }, mbta.Asked.Where(a => a.Direction is not null).Order());
+    }
+
+    // Records each stops request: one route at a time, since MBTA names a stop's routes only when filtered by one.
+    private class RecordingMbta : FakeMbtaClient, IMbtaClient
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<(string Route, int? Direction)> Asked { get; } = new();
+
+        Task<IReadOnlyList<MbtaStopDto>> IMbtaClient.GetStopDtosAsync(string routeId, int? directionId)
+        {
+            Asked.Enqueue((routeId, directionId));
+            return GetStopDtosAsync(routeId, directionId);
+        }
+    }
 }
