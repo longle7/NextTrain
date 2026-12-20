@@ -129,4 +129,85 @@ public class LiveActivityUpdaterTests
 
         Assert.Equal(0, Tokens());
     }
+
+    [Fact]
+    public async Task ATokenForSomeoneElsesCommute_IsEnded_WithoutTheirTimes()
+    {
+        var (updater, commuteId) = Seed(Now.AddMinutes(30));
+        using (var db = TestDb.Open())
+        {
+            db.LiveActivityTokens.Add(new LiveActivityToken { UserId = "mallory", CommuteId = commuteId, Token = new('m', 160), EndsAtUtc = Now.AddMinutes(30).UtcDateTime });
+            db.SaveChanges();
+        }
+        _mbta.PredictionsByStop["place-pktrm"] = [FakeMbtaClient.Prediction("Red", 1, "2026-10-12T08:09:00-04:00")];
+
+        await updater.RunOnceAsync(Now);
+
+        var mallory = Assert.Single(_apns.LiveActivityUpdates, u => u.Token == new string('m', 160));
+        Assert.True(mallory.End);
+        Assert.Empty(mallory.Content.Departures);
+        Assert.Equal(1, Tokens()); // only Alice's is kept
+    }
+
+    private static UserCommute ContentCommute(string route = "Red", Station? station = null) => new()
+    {
+        UserId = "alice", RouteId = route, DirectionId = 1,
+        Station = station ?? new Station { MbtaStopId = "place-pktrm", Name = "Park Street", RouteId = "Green-B,Red" },
+    };
+
+    [Fact]
+    public async Task Content_WithNoPredictions_IsEmpty_AndStaleWhenTheWindowEnds()
+    {
+        var content = await LiveActivityUpdater.ContentAsync(_mbta, ContentCommute(), Now.AddMinutes(20), Now);
+
+        Assert.Empty(content.Departures);
+        Assert.Null(content.Alert);
+        Assert.Equal(Now.AddMinutes(20), content.StaleAt);
+    }
+
+    [Fact]
+    public async Task Content_KeepsATrainBoardingForFifteenSeconds_ButGoesStaleOnTheNextOne()
+    {
+        _mbta.PredictionsByStop["place-pktrm"] =
+        [
+            FakeMbtaClient.Prediction("Red", 1, "2026-10-12T07:59:50-04:00"), // left 10 s ago: still shown as boarding
+            FakeMbtaClient.Prediction("Red", 1, "2026-10-12T07:59:40-04:00"), // left 20 s ago: gone
+            FakeMbtaClient.Prediction("Red", 1, "2026-10-12T08:00:00-04:00"), // leaving now
+            FakeMbtaClient.Prediction("Red", 1, null),                        // no departure time
+            FakeMbtaClient.Prediction("Red", 1, "2026-10-12T08:06:00-04:00"),
+        ];
+
+        var content = await LiveActivityUpdater.ContentAsync(_mbta, ContentCommute(), Now.AddMinutes(20), Now);
+
+        Assert.Equal([Now.AddSeconds(-10).ToUnixTimeSeconds(), Now.ToUnixTimeSeconds(), Now.AddMinutes(6).ToUnixTimeSeconds()], content.Departures);
+        Assert.Equal(Now.AddMinutes(6), content.StaleAt); // the first one after now
+    }
+
+    [Fact]
+    public async Task Content_ForABusAtASubwayStation_UsesTheBusAlerts_AndTheHeaderWithoutASummary()
+    {
+        // SL1 (route 741) at South Station: the station's subway alerts aren't the bus's.
+        var southStation = new Station { MbtaStopId = "place-sstat", Name = "South Station", RouteId = "Red", BusRoutes = "741:1" };
+        _mbta.Alerts.Add(new MbtaAlertDto { Id = "red", Attributes = new() { Severity = 7, ServiceEffect = "Red Line suspension", InformedEntity = [new()] } });
+        _mbta.RouteAlerts["741"] =
+        [
+            new MbtaAlertDto { Id = "minor", Attributes = new() { Severity = 2, ServiceEffect = "Minor", InformedEntity = [new() { Route = "741" }] } },
+            new MbtaAlertDto { Id = "detour", Attributes = new() { Severity = 3, ServiceEffect = " ", Header = "SL1 detoured at South Station.", InformedEntity = [new() { Route = "741" }] } },
+        ];
+
+        var content = await LiveActivityUpdater.ContentAsync(_mbta, ContentCommute("741", southStation), Now.AddMinutes(20), Now);
+
+        Assert.Equal("SL1 detoured at South Station.", content.Alert);
+    }
+
+    [Fact]
+    public async Task Content_ForMattapan_UsesTheSubwayAlerts()
+    {
+        var ashmont = new Station { MbtaStopId = "place-asmnl", Name = "Ashmont", RouteId = "Mattapan,Red" };
+        _mbta.Alerts.Add(new MbtaAlertDto { Id = "m", Attributes = new() { Severity = 5, ServiceEffect = "Mattapan shuttle", InformedEntity = [new() { Route = "Mattapan" }] } });
+
+        var content = await LiveActivityUpdater.ContentAsync(_mbta, ContentCommute("Mattapan", ashmont), Now.AddMinutes(20), Now);
+
+        Assert.Equal("Mattapan shuttle", content.Alert);
+    }
 }
