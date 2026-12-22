@@ -88,7 +88,7 @@ dotnet test
 cd NextTrain.Web && npm run lint && npm test && npm run build
 ```
 
-API tests run against a real SQLite database file (`nexttrain-tests.db` in the temp folder; override with the `NEXTTRAIN_TEST_DB` connection string). MBTA calls are faked. Web tests (Vitest) cover countdowns, departure grouping, commute timing, station search, distance, and polyline decoding. CI runs all of it on every pull request.
+API tests run against a real SQLite database file (`nexttrain-tests-<checkout>.db` in the temp folder, one per clone or worktree so parallel runs don't collide; override with the `NEXTTRAIN_TEST_DB` connection string). MBTA calls are faked. Web tests (Vitest) cover countdowns, departure grouping, commute timing, station search, distance, and polyline decoding. CI runs all of it on every pull request.
 
 ## Project layout
 
