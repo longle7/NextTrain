@@ -244,7 +244,8 @@ public class PublicEndpointInputTests : IDisposable
         var response = await _client.GetAsync("/connections?" + Connection);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(["Green-B", "Blue"], _mbta.PredictionRouteRequests.Distinct());
+        // Both legs, in either order: ConnectionsController may ask for them at once.
+        Assert.Equal(["Blue", "Green-B"], _mbta.PredictionRouteRequests.Distinct().Order());
     }
 
     [Theory]
