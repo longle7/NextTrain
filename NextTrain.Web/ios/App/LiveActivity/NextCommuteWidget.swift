@@ -115,7 +115,11 @@ struct NextCommuteProvider: TimelineProvider {
             URLQueryItem(name: "route", value: commute.routeId),
             URLQueryItem(name: "direction", value: String(commute.directionId)),
         ]
-        guard let request = url?.url, let (data, _) = try? await URLSession.shared.data(from: request) else { return [] }
+        // 10 seconds, not URLSession's default 60: iOS gives a widget little time to refresh, and a slow API would
+        // otherwise hold up the whole refresh. Nothing in time shows the commute without times, as an error does.
+        guard let address = url?.url,
+              let (data, _) = try? await URLSession.shared.data(for: URLRequest(url: address, timeoutInterval: 10))
+        else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let predictions = (try? decoder.decode([Prediction].self, from: data)) ?? []
