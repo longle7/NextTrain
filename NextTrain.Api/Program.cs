@@ -65,9 +65,10 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 // Delay notifications: every minute, major alerts on riders' commutes go to their phones through Apple's push service
 // (DelayNotifier). Off until the APNs key is configured (Apns:KeyId, Apns:PrivateKey). One sender for the whole app,
-// so it reuses its Apple token as Apple asks.
+// so it reuses its Apple token and connection as Apple asks. The connection is kept 10 minutes idle: the default 1 minute
+// would close it just before each round, which comes every minute, and pay a new TLS handshake each time.
 builder.Services.AddSingleton<IApnsSender>(services => new ApnsSender(
-    new HttpClient { Timeout = TimeSpan.FromSeconds(10) },
+    new HttpClient(new SocketsHttpHandler { PooledConnectionIdleTimeout = TimeSpan.FromMinutes(10) }) { Timeout = TimeSpan.FromSeconds(10) },
     services.GetRequiredService<IConfiguration>(),
     services.GetRequiredService<ILogger<ApnsSender>>()));
 builder.Services.AddHostedService<DelayNotifier>();
