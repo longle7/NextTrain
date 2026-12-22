@@ -122,6 +122,22 @@ public class DelayNotifierTests
     }
 
     [Fact]
+    public async Task ARound_SkipsACommuteWithAlertsOff()
+    {
+        var notifier = Seed();
+        using (var db = TestDb.Open())
+        {
+            db.UserCommutes.Single(c => c.UserId == "alice").Alerts = false;
+            db.SaveChanges();
+        }
+        _mbta.Alerts.Add(Alert("red", "SUSPENSION", 7));
+
+        await notifier.RunOnceAsync(MondayMorning);
+
+        Assert.Empty(_apns.Sent);
+    }
+
+    [Fact]
     public async Task ARound_OutsideTheCommutes_SendsNothing()
     {
         var notifier = Seed();

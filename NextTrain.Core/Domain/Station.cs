@@ -1,4 +1,6 @@
-﻿namespace NextTrain.Core.Domain
+﻿using System.Text.Json.Serialization;
+
+namespace NextTrain.Core.Domain
 {
     /// <summary>
     /// Represents an MBTA stop/station cached locally in SQL Server.
@@ -37,6 +39,11 @@
         // of a street apart: "Harvard St @ Beacon St (near Taco Bell)". From OpenStreetMap. Null for subway stations
         // and stops with nothing nearby.
         public string? Landmark { get; set; }
+
+        // MBTA no longer lists this bus stop (it moved or closed), but a saved commute still uses it, so the import
+        // kept it. Cleared if MBTA lists it again. Left out of /stations JSON while false, so older apps see no change.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool Retired { get; set; }
 
         // Timestamps for auditing/cache freshness.
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;

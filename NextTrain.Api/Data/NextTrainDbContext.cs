@@ -40,6 +40,10 @@ namespace NextTrain.Api.Data
                 entity.Property(uc => uc.UserId).IsRequired().HasMaxLength(100);
                 entity.Property(uc => uc.RouteId).IsRequired().HasMaxLength(50);
                 entity.Property(uc => uc.ActiveDays).IsRequired().HasMaxLength(50);
+                entity.Property(uc => uc.Label).HasMaxLength(30);
+                // Existing rows get true, so they keep their alerts. Sentinel true: EF leaves the column to that
+                // default when Alerts is true, and still writes an explicit false.
+                entity.Property(uc => uc.Alerts).HasDefaultValue(true).HasSentinel(true);
                 entity.HasOne(uc => uc.Station)
                       .WithMany()
                       .HasForeignKey(uc => uc.StationId)

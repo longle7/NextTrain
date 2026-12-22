@@ -67,13 +67,14 @@ namespace NextTrain.Api.Services
             var db = scope.ServiceProvider.GetRequiredService<NextTrainDbContext>();
             var mbta = scope.ServiceProvider.GetRequiredService<IMbtaClient>();
 
-            // Today's commutes of riders with notifications on (in SQL); IsDue then picks the ones on or starting within Lead.
+            // Today's commutes with alerts on, of riders with notifications on (in SQL); IsDue then picks the ones on or starting within Lead.
             // SQLite can't compare times, and there are few enough commutes to check each one in memory.
             var bostonNow = TimeZoneInfo.ConvertTime(now, Boston).DateTime;
             var day = bostonNow.DayOfWeek.ToString()[..3];
             var due = (await db.UserCommutes.AsNoTracking()
                     .Include(c => c.Station)
                     .Where(c => c.ActiveDays.Contains(day))
+                    .Where(c => c.Alerts)
                     .Where(c => db.PushDevices.Any(d => d.UserId == c.UserId))
                     .ToListAsync(cancellationToken))
                 .Where(c => IsDue(c, bostonNow))
