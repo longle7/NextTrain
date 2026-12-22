@@ -1,4 +1,4 @@
-import type { Commute } from './api'
+import type { Commute, TripOption } from './api'
 import { clock } from './time'
 
 /** Day names the API uses, in display order. */
@@ -103,4 +103,20 @@ const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDat
 export function stepNumbers(shown: boolean[]) {
   let n = 1
   return shown.map((s) => (s ? ++n : undefined))
+}
+
+// "08:05" in Boston, whatever zone the phone is in: commute times are Boston times.
+const bostonTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/New_York' })
+
+/** The commute form filled in with a planned trip ("Save as commute"): both rides, and its first departure as the start. */
+export function tripCommutePath(trip: TripOption): string {
+  const [first, second] = trip.legs
+  const params = new URLSearchParams({ station: first.from.id, route: first.routeId, direction: String(first.directionId) })
+  if (second) {
+    params.set('transferStation', second.from.id)
+    params.set('transferRoute', second.routeId)
+    params.set('transferDirection', String(second.directionId))
+  }
+  params.set('start', bostonTime.format(new Date(first.departure)))
+  return `/commutes/new?${params}`
 }
