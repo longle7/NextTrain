@@ -1,0 +1,37 @@
+# Monthly version updates, one grouped PR per ecosystem for minor and patch releases, so updates arrive in a few
+# reviewable PRs. Security updates still arrive as soon as an advisory is published.
+# Not covered on purpose: the Swift package in NextTrain.Web/ios/App/CapApp-SPM (Capacitor's CLI writes it from the
+# @capacitor/ios version, so npm updates move it), and the Dockerfile (its .NET 10 tags pick up patches at each deploy).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /NextTrain.Web
+    schedule:
+      interval: monthly
+    groups:
+      web:
+        update-types: [minor, patch]
+    # Capacitor majors move core, ios, cli and the plugins together with native changes; do those by hand.
+    ignore:
+      - dependency-name: '@capacitor/*'
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: nuget
+    directories: [/NextTrain.Api, /NextTrain.Tests]
+    schedule:
+      interval: monthly
+    groups:
+      dotnet:
+        update-types: [minor, patch]
+    # The API targets .NET 10; the 11.x packages need the next .NET.
+    ignore:
+      - dependency-name: Microsoft.*
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
