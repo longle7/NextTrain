@@ -99,7 +99,9 @@ namespace NextTrain.Api.Services
                 {
                     if (!devices.TryGetValue(userId, out var device)) continue; // its token stopped working earlier this round
                     var title = string.IsNullOrWhiteSpace(alert.Attributes.ServiceEffect) ? "Alert on your commute" : alert.Attributes.ServiceEffect;
-                    if (await _apns.SendAsync(device.Token, title, alert.Attributes.Header, cancellationToken) == ApnsResult.Unregistered)
+                    var result = await _apns.SendAsync(device.Token, title, alert.Attributes.Header, cancellationToken);
+                    if (result == ApnsResult.Failed) continue; // Apple was busy or down: not remembered, so next minute tries again
+                    if (result == ApnsResult.Unregistered)
                     {
                         db.PushDevices.Remove(device); // the app was deleted, or its notifications turned off in iOS Settings
                         devices.Remove(userId);
