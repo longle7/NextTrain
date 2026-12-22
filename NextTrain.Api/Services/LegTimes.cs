@@ -21,13 +21,15 @@ namespace NextTrain.Api.Services
         public static async Task<List<(DateTimeOffset Departure, DateTimeOffset Arrival)>> RidesAsync(
             IMbtaClient mbta, string stopId, string routeId, int directionId, string toStopId, DateTimeOffset after, int count = 3)
         {
+            // The route's predictions at the later stop, for these trains: the same call as anyone boarding there, so it's
+            // often cached, where asking for these trips by ID would be a call of their own. Started before the departures
+            // are awaited, since it needs only the stop and route: two MBTA round trips at once instead of one after the other.
+            var atLaterStop = mbta.GetPredictionsAsync(toStopId, routeId);
             var departures = (await DeparturesAsync(mbta, stopId, routeId, directionId, after)).Take(count).ToList();
             if (departures.Count == 0) return [];
 
-            // The route's predictions at the later stop, for these trains: the same call as anyone boarding there, so it's
-            // usually cached, where asking for these trips by ID would be a call of their own.
             var trips = departures.Select(p => p.Relationships.Trip.Data.Id).ToHashSet();
-            var arrivals = (await mbta.GetPredictionsAsync(toStopId, routeId))
+            var arrivals = (await atLaterStop)
                 .Where(p => trips.Contains(p.Relationships.Trip.Data.Id) && (p.Attributes.ArrivalTime ?? p.Attributes.DepartureTime) is not null)
                 .GroupBy(p => p.Relationships.Trip.Data.Id)
                 .ToDictionary(g => g.Key, g => g.Min(p => (p.Attributes.ArrivalTime ?? p.Attributes.DepartureTime)!.Value));
