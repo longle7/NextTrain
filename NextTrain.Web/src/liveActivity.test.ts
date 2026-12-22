@@ -45,3 +45,9 @@ it('gives the Home Screen widget each commute with its window, days, badge, colo
     expect.objectContaining({ routeId: 'Green-B', lineName: 'GL B', lineColor: '#7C878E', destination: '' }),
   ])
 })
+
+it('tells the widget where a commute changes line, with the badge text riders see', () => {
+  const change = { ...commute, transferStopId: 'place-dwnxg', transferStationName: 'Downtown Crossing', transferRouteId: 'Orange', transferDirectionId: 0 }
+  expect(widgetCommutes([change], [red])[0].transfer).toBe('OL at Downtown Crossing')
+  expect(widgetCommutes([commute], [red])[0].transfer).toBeUndefined()
+})
