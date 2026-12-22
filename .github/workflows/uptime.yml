@@ -1,8 +1,8 @@
 name: Uptime
 
 # Is NextTrain up for riders? Every 15 minutes the website must load. Every 3 hours in Boston's daytime the API must
-# be healthy (its database answers) and answer with routes (so MBTA is reachable through it). The API scales to zero
-# when idle and every check wakes it for minutes, so API checks stay rare. Running it by hand checks everything.
+# be healthy (its database answers) and answer with routes (so MBTA is reachable through it). The API runs from 4:30 AM
+# to 2 AM Eastern (its scale rule), so daytime checks find it awake. Running it by hand checks everything.
 # A failed check fails the run, and GitHub emails the repository owner about failed scheduled runs. Free for public
 # repositories. GitHub may start a scheduled run a few minutes late, and pauses schedules after 60 days without commits.
 
