@@ -40,9 +40,16 @@ builder.Services.AddDbContext<NextTrainDbContext>(options =>
 // MBTA client: an HttpClient that gives up after 10 seconds and retries brief failures (5xx, 408, network)
 // twice with a short backoff. 429 "too many requests" isn't retried: the in-memory cache keeps us under the limit.
 builder.Services.AddMemoryCache();
-// Asks for gzip/brotli: MBTA's JSON is 5-14x smaller on the wire.
+// Asks for gzip/brotli: MBTA's JSON is 5-14x smaller on the wire. One handler for the app's life, instead of a new one
+// (and new TCP and TLS handshakes with MBTA) every 2 minutes; its connections are renewed every 5 minutes so DNS
+// changes still apply.
 builder.Services.AddHttpClient<IMbtaClient, MbtaClient>(client => client.Timeout = TimeSpan.FromSeconds(10))
-    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All })
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        AutomaticDecompression = System.Net.DecompressionMethods.All,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    })
+    .SetHandlerLifetime(Timeout.InfiniteTimeSpan)
     .AddTransientHttpErrorPolicy(policy =>
         policy.WaitAndRetryAsync(2, attempt => TimeSpan.FromMilliseconds(300 * attempt)));
 
@@ -58,9 +65,10 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 // Delay notifications: every minute, major alerts on riders' commutes go to their phones through Apple's push service
 // (DelayNotifier). Off until the APNs key is configured (Apns:KeyId, Apns:PrivateKey). One sender for the whole app,
-// so it reuses its Apple token as Apple asks.
+// so it reuses its Apple token and connection as Apple asks. The connection is kept 10 minutes idle: the default 1 minute
+// would close it just before each round, which comes every minute, and pay a new TLS handshake each time.
 builder.Services.AddSingleton<IApnsSender>(services => new ApnsSender(
-    new HttpClient { Timeout = TimeSpan.FromSeconds(10) },
+    new HttpClient(new SocketsHttpHandler { PooledConnectionIdleTimeout = TimeSpan.FromMinutes(10) }) { Timeout = TimeSpan.FromSeconds(10) },
     services.GetRequiredService<IConfiguration>(),
     services.GetRequiredService<ILogger<ApnsSender>>()));
 builder.Services.AddHostedService<DelayNotifier>();

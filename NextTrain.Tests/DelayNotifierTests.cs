@@ -147,6 +147,22 @@ public class DelayNotifierTests
     }
 
     [Fact]
+    public async Task ANotificationAppleFailedToTake_IsTriedAgainNextRound()
+    {
+        var notifier = Seed();
+        _mbta.Alerts.Add(Alert("red", "SUSPENSION", 7));
+        _apns.Down.Add(AliceToken);
+
+        await notifier.RunOnceAsync(MondayMorning);
+        _apns.Down.Clear();
+        await notifier.RunOnceAsync(MondayMorning.AddMinutes(1));
+
+        Assert.Equal(2, _apns.Sent.Count(s => s.Token == AliceToken));
+        using var db = TestDb.Open();
+        Assert.Equal(["alice:red"], db.SentNotifications.Where(n => n.UserId == "alice").Select(n => n.UserId + ":" + n.AlertId));
+    }
+
+    [Fact]
     public async Task SentNotifications_AreForgottenAfterAWeek_OnTheHour()
     {
         var notifier = Seed();
