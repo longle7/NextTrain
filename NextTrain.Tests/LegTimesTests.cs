@@ -58,16 +58,16 @@ public class LegTimesTests
     }
 
     [Fact]
-    public async Task Rides_OnlyTheNextFew_AndNoSecondCallWhenNothingLeaves()
+    public async Task Rides_OnlyTheNextFew_AndNoneWhenNothingLeaves()
     {
         _mbta.PredictionsByStop["place-pktrm"] = [P("Red", 1, "12:02", "a"), P("Red", 1, "12:04", "b"), P("Red", 1, "12:06", "c")];
         _mbta.PredictionsByStop["place-harsq"] = [P("Red", 1, "12:10", "a"), P("Red", 1, "12:12", "b"), P("Red", 1, "12:14", "c")];
 
         Assert.Equal(2, (await LegTimes.RidesAsync(_mbta, "place-pktrm", "Red", 1, "place-harsq", Now, count: 2)).Count);
 
-        _mbta.PredictionRouteRequests.Clear();
+        // Nothing leaves this way. Whether the later stop is asked about too isn't pinned: LegTimes may ask for both
+        // stops at once (one MBTA round trip instead of two on a cold leg).
         Assert.Empty(await LegTimes.RidesAsync(_mbta, "place-pktrm", "Red", 0, "place-harsq", Now));
-        Assert.Single(_mbta.PredictionRouteRequests); // the later stop isn't asked about
     }
 
     [Fact]
