@@ -104,3 +104,32 @@ describe('dateRange', () => {
     expect(dateRange('2026-10-25T03:00:00-04:00', null)).toBe(`From ${day('2026-10-25T12:00:00-04:00')}`)
   })
 })
+
+describe('countdown at its edges', () => {
+  it.each([
+    [-15.5, undefined], // left: past the 15 s a departed train may still be listed
+    [-15, 'Boarding'],
+    [0, 'Boarding'],
+    [30.5, 'Approaching'],
+    [59.5, 'Approaching'],
+    [60, 'Approaching'],
+    [60.5, '1 min'],
+    [89, '1 min'],
+    [90, '2 min'], // rounds to the nearest minute, like MBTA's signs
+  ])('%ss from now is %s', (seconds, expected) => {
+    expect(countdown(at(seconds), now)).toBe(expected)
+  })
+})
+
+describe('dateRange across the clock changes', () => {
+  const day = (iso: string) => new Date(iso).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/New_York' })
+
+  it.each([
+    // Clocks go back at 2 AM Sunday, 1 November 2026: the period still ends with Sunday's service day.
+    ['2026-10-31T03:00:00-04:00', '2026-11-02T03:00:00-05:00', '2026-10-31T12:00:00-04:00', '2026-11-01T12:00:00-05:00'],
+    // Clocks go forward at 2 AM Sunday, 14 March 2027.
+    ['2027-03-13T03:00:00-05:00', '2027-03-15T03:00:00-04:00', '2027-03-13T12:00:00-05:00', '2027-03-14T12:00:00-04:00'],
+  ])('%s to %s is the weekend', (start, end, first, last) => {
+    expect(dateRange(start, end)).toBe(`${day(first)} – ${day(last)}`)
+  })
+})

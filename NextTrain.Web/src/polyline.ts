@@ -21,6 +21,7 @@ export function decodePolyline(encoded: string): [number, number][] {
   while (i < encoded.length) {
     lat += next()
     lon += next()
+    if (i > encoded.length) break // cut off mid-point: a missing number would decode as 0, far from Boston
     points.push([lat / 1e5, lon / 1e5])
   }
   return points

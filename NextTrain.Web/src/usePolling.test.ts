@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { dueIn, nextPollIn, retryDelay } from './usePolling'
+import { dueIn, failure, nextPollIn, retryDelay } from './usePolling'
 
 const now = Date.parse('2026-10-17T08:00:00Z')
 const ago = (ms: number) => new Date(now - ms)
@@ -49,4 +49,15 @@ it('does not load a one-off again once it worked, or when it failed with last-kn
 it('keeps the usual interval and failure backoff while something is showing', () => {
   expect(nextPollIn(30_000, 0, true)).toBe(30_000)
   expect(nextPollIn(30_000, 2, true)).toBe(120_000)
+})
+
+it('treats an interval of 0 like a one-off load: always due', () => {
+  expect(dueIn(ago(1_000), 0, now)).toBe(0)
+})
+
+it('shows an error only when there is nothing else to show', () => {
+  const error = new Error('MBTA live data is temporarily unavailable.')
+  expect(failure({ data: undefined, error, updatedAt: undefined })).toBe(error)
+  expect(failure({ data: [], error, updatedAt: ago(90_000) })).toBeUndefined() // an empty list is still an answer
+  expect(failure({ data: undefined, error: undefined, updatedAt: undefined })).toBeUndefined() // still loading
 })

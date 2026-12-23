@@ -203,7 +203,9 @@ async function json<T>(response: Response): Promise<T> {
     // ASP.NET problem details: { title, errors: { Field: ["message"] } }
     const problem = await response.json().catch(() => undefined)
     const firstError = Object.values(problem?.errors ?? {}).flat()[0] as string | undefined
-    throw new ApiError(response.status, firstError ?? problem?.title ?? response.statusText)
+    // HTTP/2 has no status text, so a gateway's error page (the API waking up) would otherwise leave nothing to show.
+    const fallback = response.statusText || `Something went wrong (error ${response.status}). Please try again.`
+    throw new ApiError(response.status, firstError ?? problem?.title ?? fallback)
   }
   return (response.status === 204 ? undefined : response.json()) as Promise<T>
 }

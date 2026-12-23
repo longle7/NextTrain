@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, connectionsPath, getMapKitToken, getTrips, NETWORK_MESSAGE, searchStations, TIMEOUT_MESSAGE, type Commute, type Station } from './api'
+import {
+  api, ApiError, busRouteIds, connectionsPath, forgetUserId, getMapKitToken, getTrips, isSubwayRoute, NETWORK_MESSAGE, routeName, searchStations, TIMEOUT_MESSAGE,
+  type Commute, type Route, type Station,
+} from './api'
 
 const station = (name: string): Station => ({
   mbtaStopId: name, name, latitude: 0, longitude: 0, routeId: 'Red', averageWeekdayBoardings: null, isAccessible: null,
@@ -141,5 +144,172 @@ describe('connectionsPath', () => {
 
   it('leaves off out for a change at the same stop, as before', () => {
     expect(connectionsPath(commute)).not.toContain('off=')
+  })
+})
+
+describe('api: error answers that are not the API problem JSON', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const answer = (body: string | null, status: number, statusText = '') =>
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status, statusText })))
+
+  it("uses the problem's title when it lists no field errors", async () => {
+    answer(JSON.stringify({ title: 'Commute not found', errors: {} }), 404)
+    await expect(api('/commutes/9')).rejects.toMatchObject({ status: 404, message: 'Commute not found' })
+  })
+
+  it('takes a field error sent as a plain string, not a list', async () => {
+    answer(JSON.stringify({ errors: { ActiveDays: 'Pick at least one day.' } }), 400)
+    await expect(api('/commutes')).rejects.toMatchObject({ status: 400, message: 'Pick at least one day.' })
+  })
+
+  it.each([
+    ['an HTML gateway page', '<html><body>502 Bad Gateway</body></html>', 502],
+    ['an empty body', null, 504],
+    ['JSON that is not an object', '"oops"', 500],
+    ['JSON null', 'null', 500],
+  ])('falls back to the status text for %s', async (_, body, status) => {
+    answer(body, status, 'Bad Gateway')
+    await expect(api('/alerts')).rejects.toMatchObject({ status, message: 'Bad Gateway' })
+  })
+
+  // Regression: over HTTP/2 there is no status text, so a gateway error (the API waking from zero) became an ApiError
+  // with an empty message, and the commute form, which shows `error &&`, failed to save without saying anything.
+  it.each([
+    ['<html><body>502 Bad Gateway</body></html>', 502],
+    [null, 504],
+  ])('never throws an empty message when there is no status text either (%s, %i)', async (body, status) => {
+    answer(body, status)
+    await expect(api('/commutes', { method: 'POST', body: '{}' })).rejects.toMatchObject({
+      status, message: `Something went wrong (error ${status}). Please try again.`,
+    })
+  })
+
+  it('answers undefined for 204 No Content instead of failing to parse nothing', async () => {
+    answer(null, 204)
+    await expect(api('/commutes/5', { method: 'DELETE' })).resolves.toBeUndefined()
+  })
+})
+
+describe('api: the anonymous user ID', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const userIdSent = async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response('[]', { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    await api('/commutes')
+    return (fetch.mock.calls[0][1].headers as Record<string, string>)['X-User-Id']
+  }
+
+  it('is made once and kept on the device', async () => {
+    const stored = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => stored.get(k) ?? null,
+      setItem: (k: string, v: string) => stored.set(k, v),
+      removeItem: (k: string) => stored.delete(k),
+    })
+    const first = await userIdSent()
+    expect(first).toMatch(/^[0-9a-f-]{32,36}$/)
+    expect(stored.get('nexttrain.userId')).toBe(first)
+    expect(await userIdSent()).toBe(first)
+    forgetUserId()
+    expect(stored.has('nexttrain.userId')).toBe(false)
+    expect(await userIdSent()).not.toBe(first)
+  })
+
+  it('lasts the visit when storage is blocked, and Delete my data starts a new one', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } })
+    const first = await userIdSent()
+    expect(await userIdSent()).toBe(first)
+    forgetUserId()
+    expect(await userIdSent()).not.toBe(first)
+  })
+})
+
+describe('getBusStops (fetched once per page load)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  // Each test needs a page load of its own: the shared answer lives in the module.
+  const fresh = async () => {
+    vi.resetModules()
+    return (await import('./api')).getBusStops
+  }
+  const harvardSt = { mbtaStopId: '1308', name: 'Harvard St @ Beacon St', latitude: 42.34, longitude: -71.12, busRoutes: '66:1', isAccessible: true, landmark: 'Taco Bell' }
+
+  it('shares one request between callers and shapes each stop like a station with no subway line', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify([harvardSt]), { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    const getBusStops = await fresh()
+    const [a, b] = await Promise.all([getBusStops(), getBusStops()])
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(a).toBe(b)
+    expect(a).toEqual([{ ...harvardSt, routeId: '', averageWeekdayBoardings: null }])
+    await getBusStops()
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks again after a failure instead of keeping the error for the whole visit', async () => {
+    const fetch = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue(new Response(JSON.stringify([harvardSt]), { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    const getBusStops = await fresh()
+    await expect(getBusStops()).rejects.toMatchObject({ status: 0, message: NETWORK_MESSAGE })
+    expect(await getBusStops()).toHaveLength(1)
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('searchStations with odd input', () => {
+  it.each([
+    ['only punctuation', '!!! ---'],
+    ['only accented letters', 'ü é'],
+    ['an emoji', '🚇'],
+    ['an empty string', ''],
+  ])('finds nothing for %s', (_, query) => {
+    expect(search(query)).toEqual([])
+  })
+
+  it.each([
+    ['charles/mgh', ['Charles/MGH']], // the slash is a word break, as in the name
+    ['Park St.', ['Park Street']],
+    ["saint mary's", ["Saint Mary's Street"]],
+    ['DOWNTOWN  crossing', ['Downtown Crossing']],
+  ])('"%s" finds %j', (query, expected) => {
+    expect(search(query)).toEqual(expected)
+  })
+
+  it('stops at the limit', () => {
+    expect(searchStations(stations, 'a', 3)).toHaveLength(3)
+  })
+})
+
+describe('route names', () => {
+  const bus: Route = {
+    id: '741', name: 'Logan Airport Terminals - South Station', color: '#7C878E', textColor: '#FFFFFF',
+    directionNames: ['Outbound', 'Inbound'], directionDestinations: ['Logan Airport Terminals', 'South Station'], type: 'bus', shortName: 'SL1',
+  }
+  const red: Route = { ...bus, id: 'Red', name: 'Red Line', type: 'subway', shortName: '' }
+
+  it.each([
+    ['741', 'Route SL1', bus],
+    ['Red', 'Red Line', red],
+    ['Green-E', 'Green-E', undefined], // before routes load: the ID, never "undefined"
+  ])('routeName(%s) is %s', (id, expected, route) => {
+    expect(routeName(id, route)).toBe(expected)
+  })
+
+  it.each([
+    ['Red', true], ['Orange', true], ['Blue', true], ['Mattapan', true], ['Green', true], ['Green-B', true], ['Green-E', true],
+    ['red', false], ['Red ', false], ['Green-', false], ['Green-BC', false], ['741', false], ['CR-Fitchburg', false], ['', false],
+  ])('isSubwayRoute(%j) is %s', (id, expected) => {
+    expect(isSubwayRoute(id)).toBe(expected)
+  })
+
+  it.each([
+    [null, []],
+    ['', []],
+    ['1:0,,1:1,', ['1']], // empty pairs from a stray comma are skipped
+    ['741:1,1:0,741:0', ['741', '1']],
+  ])('busRouteIds of %j is %j', (busRoutes, expected) => {
+    const stop: Station = { ...station('Nubian'), routeId: '', busRoutes }
+    expect(busRouteIds(stop)).toEqual(expected)
   })
 })
