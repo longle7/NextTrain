@@ -68,12 +68,14 @@ namespace NextTrain.Api.Controllers
             LiveActivityRequest request)
         {
             if (!await _db.UserCommutes.AnyAsync(c => c.Id == request.CommuteId && c.UserId == userId)) return NotFound();
-            var endsAt = DateTimeOffset.FromUnixTimeSeconds(request.EndsAt).UtcDateTime;
-            if (endsAt <= DateTime.UtcNow || endsAt > DateTime.UtcNow.AddHours(24))
+            // Checked in seconds first: a number past year 9999 (milliseconds sent by mistake) can't become a date.
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (request.EndsAt <= now || request.EndsAt > now + 24 * 3600)
             {
                 ModelState.AddModelError(nameof(request.EndsAt), "The commute window must end within the next day.");
                 return ValidationProblem();
             }
+            var endsAt = DateTimeOffset.FromUnixTimeSeconds(request.EndsAt).UtcDateTime;
             await _db.LiveActivityTokens.Where(t => t.UserId == userId || t.Token == request.Token).ExecuteDeleteAsync();
             _db.LiveActivityTokens.Add(new LiveActivityToken { UserId = userId, CommuteId = request.CommuteId, Token = request.Token, EndsAtUtc = endsAt });
             await _db.SaveChangesAsync();
