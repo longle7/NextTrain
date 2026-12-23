@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { findRoute, getBusStops, getRoutes, getStations, getTrips, ROUTES, type Route, type Station, type TripOption } from '../api'
+import { findRoute, getBusStops, getRoutes, getStations, getTrips, ROUTES, STATIC_REFRESH_MS, type Route, type Station, type TripOption } from '../api'
 import { Card, LineBadge, linkButton, SearchInput, secondaryButton, Status, StopName } from '../components'
 import { currentPosition, locationAllowed, locationErrorMessage, locationRemembered, tripStops, tripStopsParam } from '../geo'
 import { placeOf, preparePlaces, suggestPlaces, type Place, type Suggestion } from '../places'
@@ -16,8 +16,8 @@ const MY_LOCATION = 'My location'
 // the walk to each (getTrips), never where you are.
 export default function TripPage() {
   const [params] = useSearchParams()
-  const routes = usePolling(getRoutes, ROUTES)
-  const stations = usePolling(getStations, 'stations')
+  const routes = usePolling(getRoutes, ROUTES, STATIC_REFRESH_MS)
+  const stations = usePolling(getStations, 'stations', STATIC_REFRESH_MS)
   const busStops = usePolling(getBusStops, '/bus-stops', undefined, { remember: false }) // ~1 MB: the browser caches it
   const [from, setFrom] = useState<Place>()
   // A place picked in Home's search comes with where it is (?to=…&lat=…&lon=…); typed text is looked up.

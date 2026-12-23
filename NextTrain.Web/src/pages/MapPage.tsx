@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
-  api, BUS_VEHICLES_REFRESH_MS, busGroups, busRouteIds, findRoute, getRoutes, getStations, getSubwayShapes, PREDICTIONS_REFRESH_MS, ROUTES, searchRoutes, stationRouteIds, stopTitle, towardLabel,
+  api, BUS_VEHICLES_REFRESH_MS, busGroups, busRouteIds, findRoute, getRoutes, getStations, getSubwayShapes, PREDICTIONS_REFRESH_MS, ROUTES, STATIC_REFRESH_MS, searchRoutes, stationRouteIds, stopTitle, towardLabel,
   type Car, type Prediction, type Route, type RouteShape, type Station, type Vehicle,
 } from '../api'
 import { directionOf, showsDirection, type Direction } from '../direction'
@@ -85,7 +85,7 @@ export default function MapPage() {
     setParams(next, { replace: true })
   }
   const shown = useMemo(() => (busMode ? (busRoute ? [busRoute] : []) : routesFor(line, branch)), [busMode, busRoute, line, branch])
-  const routes = usePolling(getRoutes, ROUTES)
+  const routes = usePolling(getRoutes, ROUTES, STATIC_REFRESH_MS)
   // The Map tab and the Subway | Bus switch come back to this view (this session only).
   const search = params.toString()
   useEffect(() => rememberMapView(search ? `?${search}` : ''), [search])
@@ -93,7 +93,7 @@ export default function MapPage() {
   const stationsPath = busMode ? `/stations${bus}` : 'stations'
   const stations = usePolling(busMode ? () => (busRoute ? api<Station[]>(stationsPath) : Promise.resolve([])) : getStations, stationsPath)
   const shapesPath = busMode ? `/routes/${encodeURIComponent(busRoute ?? '')}/shapes` : '/routes/shapes'
-  const shapes = usePolling(busMode ? () => (busRoute ? api<RouteShape[]>(shapesPath) : Promise.resolve([])) : getSubwayShapes, busMode ? shapesPath : 'shapes')
+  const shapes = usePolling(busMode ? () => (busRoute ? api<RouteShape[]>(shapesPath) : Promise.resolve([])) : getSubwayShapes, busMode ? shapesPath : 'shapes', STATIC_REFRESH_MS)
   const vehiclesPath = `/vehicles${bus}`
   const vehicles = usePolling(
     () => (busMode && !busRoute ? Promise.resolve([]) : api<Vehicle[]>(vehiclesPath)),
