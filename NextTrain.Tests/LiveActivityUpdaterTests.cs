@@ -86,6 +86,17 @@ public class LiveActivityUpdaterTests
     }
 
     [Fact]
+    public async Task Departures_ShareTheStationPagesMbtaCall()
+    {
+        var (updater, _) = Seed(Now.AddMinutes(30));
+
+        await updater.RunOnceAsync(Now);
+
+        // What GET /stations/place-pktrm/predictions?route=Red asks MBTA, so the app's card and this share one cached call.
+        Assert.Equal(["Green-B,Red"], _mbta.PredictionRouteRequests);
+    }
+
+    [Fact]
     public async Task WhenTheWindowEndsBeforeTheNextTrain_ItGoesStaleThen()
     {
         var (updater, _) = Seed(Now.AddMinutes(2));

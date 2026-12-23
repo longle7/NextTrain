@@ -82,7 +82,11 @@ namespace NextTrain.Api.Services
         /// </summary>
         public static async Task<LiveActivityContent> ContentAsync(IMbtaClient mbta, UserCommute commute, DateTimeOffset endsAt, DateTimeOffset now)
         {
-            var departures = (await mbta.GetPredictionsAsync(commute.Station!.MbtaStopId, commute.RouteId))
+            // The same MBTA call as the commute's card in the app (and anyone else watching the station), not one of its
+            // own; just the route if the station no longer lists it (since the last import).
+            var routeIds = commute.Station!.PredictionRouteIds(commute.RouteId);
+            if (!routeIds.Split(',').Contains(commute.RouteId)) routeIds = commute.RouteId;
+            var departures = (await mbta.GetPredictionsAsync(commute.Station.MbtaStopId, routeIds))
                 .Where(p => p.Relationships.Route.Data.Id == commute.RouteId && p.Attributes.DirectionId == commute.DirectionId)
                 .Select(p => p.Attributes.DepartureTime)
                 .OfType<DateTimeOffset>()

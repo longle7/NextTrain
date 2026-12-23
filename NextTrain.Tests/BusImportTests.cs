@@ -81,6 +81,10 @@ public class BusImportTests
         Assert.Equal(new[] { "17091", "place-sstat" }, (await lookup.GetAllStationsAsync("741", 1)).Select(s => s.MbtaStopId).Order());
         Assert.Empty(await lookup.GetAllStationsAsync("741", 0));
         Assert.DoesNotContain("place-sstat", (await lookup.GetBusStopsAsync()).Select(s => s.MbtaStopId)); // that's a /stations one
+
+        // Each route's list then comes from memory for 10 minutes, not the database.
+        await db.Stations.ExecuteDeleteAsync();
+        Assert.Equal(3, (await lookup.GetAllStationsAsync("1")).Count);
     }
 
     [Fact]

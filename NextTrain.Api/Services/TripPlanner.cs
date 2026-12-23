@@ -71,8 +71,8 @@ namespace NextTrain.Api.Services
 
             var best = direct.Concat(changes).OrderBy(c => c.Score).Take(Candidates).ToList();
 
-            // The stops where people change weren't loaded with the ends.
-            foreach (var (id, station) in await lookup.GetByMbtaStopIdsAsync([.. best.SelectMany(c => new[] { c.Off?.Id, c.On?.Id }).OfType<string>()]))
+            // The stops where people change weren't loaded with the ends (unless they are ends).
+            foreach (var (id, station) in await lookup.GetByMbtaStopIdsAsync([.. best.SelectMany(c => new[] { c.Off?.Id, c.On?.Id }).OfType<string>().Where(id => !stations.ContainsKey(id))]))
             {
                 stations.TryAdd(id, station);
             }
@@ -95,6 +95,13 @@ namespace NextTrain.Api.Services
         {
             var walk = TimeSpan.FromMinutes(c.Board.Walk);
             var getOff = c.Off ?? c.Alight;
+            // The second ride's MBTA calls need only its stops and route, not the first ride's times: start them now so
+            // they run alongside the first ride's (MbtaClient caches the call, so RidesAsync below shares it).
+            if (c.On is not null)
+            {
+                _ = mbta.GetPredictionsAsync(c.On.Id, c.Alight.Way.RouteId);
+                _ = mbta.GetPredictionsAsync(c.Alight.Id, c.Alight.Way.RouteId);
+            }
             var first = await LegTimes.RidesAsync(mbta, c.Board.Id, c.Board.Way.RouteId, c.Board.Way.DirectionId, getOff.Id, now + walk);
             if (ConnectionAdvice.StartAdvice(first.Select(r => r.Departure), walk, now) is not { } start) return null;
             first = [.. first.SkipWhile(r => r.Departure < start.Departure)]; // from the one to catch

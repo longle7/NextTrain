@@ -111,12 +111,38 @@ public class MbtaClientTests
               "service_effect":"Alewife escalator unavailable","informed_entity":[{"stop":"place-alfcl","facility":"351"}]}}],
              "included":[{"id":"351","type":"facility","attributes":{"short_name":"Main concourse to platform","type":"ESCALATOR"}}]}
             """;
-        var client = new MbtaClient(new HttpClient(new StubHandler(json)), new ConfigurationBuilder().Build(),
-            new MemoryCache(new MemoryCacheOptions()));
+        var handler = new StubHandler(json);
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var client = new MbtaClient(new HttpClient(handler), new ConfigurationBuilder().Build(), cache);
 
         var alert = Assert.Single(await client.GetAccessAlertsAsync("place-alfcl"));
 
         Assert.Equal("Escalator 351: Main concourse to platform", alert.Attributes.ServiceEffect);
+        // The cached answer, shared by every request, is left as MBTA sent it.
+        var cached = await cache.Get<Task<MbtaAlertsResponseDto>>(handler.Urls[0])!;
+        Assert.Equal("Alewife escalator unavailable", Assert.Single(cached.Data).Attributes.ServiceEffect);
+    }
+
+    [Fact]
+    public async Task RequestsArrivingTogether_OnManyThreads_StartOneFetch()
+    {
+        var handler = new GateHandler("{\"data\":[]}");
+        handler.Open.SetResult();
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var http = new HttpClient(handler);
+
+        // A client per request, as the API creates them, all sharing one cache, released at the same moment.
+        var threads = Math.Clamp(Environment.ProcessorCount, 2, 8);
+        using var start = new Barrier(threads);
+        var asked = Enumerable.Range(0, threads).Select(_ => Task.Run(() =>
+        {
+            var client = new MbtaClient(http, new ConfigurationBuilder().Build(), cache);
+            start.SignalAndWait();
+            return client.GetPredictionsAsync("place-pktrm", "Red");
+        })).ToList();
+        await Task.WhenAll(asked);
+
+        Assert.Equal(1, handler.Requests);
     }
 
     [Fact]
