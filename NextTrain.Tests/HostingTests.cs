@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 
 namespace NextTrain.Tests;
 
@@ -21,6 +22,26 @@ public class HostingTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Healthy", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public void Startup_SwitchesAWalDatabaseToTheRollbackJournal()
+    {
+        // Production's file was created by EF in WAL mode, which two replicas can't share over the Azure Files share.
+        Assert.Equal("wal", JournalMode("PRAGMA journal_mode = WAL;"));
+
+        using var client = _factory.CreateClient(); // starts the API
+
+        Assert.Equal("delete", JournalMode("PRAGMA journal_mode;"));
+    }
+
+    private static string JournalMode(string pragma)
+    {
+        using var connection = new SqliteConnection(TestDb.ConnectionString + ";Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = pragma;
+        return (string)command.ExecuteScalar()!;
     }
 
     [Fact]
