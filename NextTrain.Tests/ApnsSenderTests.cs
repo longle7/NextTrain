@@ -24,11 +24,12 @@ public class ApnsSenderTests : IDisposable
         public List<(HttpRequestMessage Request, string Body)> Requests { get; } = new();
         public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
         public string? Reason { get; set; }
+        public string? Body { get; set; } // sent as is, instead of {"reason": ...}
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests.Add((request, await request.Content!.ReadAsStringAsync(cancellationToken)));
-            return new HttpResponseMessage(Status) { Content = new StringContent(Reason is null ? "" : $$"""{"reason":"{{Reason}}"}""") };
+            return new HttpResponseMessage(Status) { Content = new StringContent(Body ?? (Reason is null ? "" : $$"""{"reason":"{{Reason}}"}""")) };
         }
     }
 
@@ -124,6 +125,11 @@ public class ApnsSenderTests : IDisposable
     [InlineData(HttpStatusCode.BadRequest, "DeviceTokenNotForTopic", ApnsResult.Unregistered)]
     [InlineData(HttpStatusCode.Forbidden, "InvalidProviderToken", ApnsResult.Failed)]
     [InlineData(HttpStatusCode.ServiceUnavailable, null, ApnsResult.Failed)]
+    [InlineData(HttpStatusCode.Gone, null, ApnsResult.Unregistered)]        // 410 alone is enough
+    [InlineData(HttpStatusCode.BadRequest, "Unregistered", ApnsResult.Unregistered)]
+    [InlineData(HttpStatusCode.BadRequest, "PayloadTooLarge", ApnsResult.Failed)] // our mistake, not the phone's
+    [InlineData(HttpStatusCode.BadRequest, "BadExpirationDate", ApnsResult.Failed)]
+    [InlineData(HttpStatusCode.TooManyRequests, "TooManyRequests", ApnsResult.Failed)]
     public async Task ApplesRefusal_SaysWhetherToKeepTheToken(HttpStatusCode status, string? reason, ApnsResult expected)
     {
         _apple.Status = status;
@@ -134,4 +140,40 @@ public class ApnsSenderTests : IDisposable
 
     [Fact]
     public void WithoutAKey_ItIsOff() => Assert.False(Sender(configured: false).IsConfigured);
+
+    [Theory]
+    [InlineData("<html><body>502 Bad Gateway</body></html>")]
+    [InlineData("{\"reason\":")]
+    public async Task ARefusalApplesJsonDoesNotExplain_IsAFailure_NotAnException(string body)
+    {
+        _apple.Status = HttpStatusCode.BadGateway;
+        _apple.Body = body;
+
+        Assert.Equal(ApnsResult.Failed, await Sender().SendAsync(Token, "Title", "Body."));
+    }
+
+    [Fact]
+    public async Task ADelayAlert_IsUrgent_AndExpiresInAnHour()
+    {
+        var before = DateTimeOffset.UtcNow;
+        await Sender().SendAsync(Token, "Title", "Body.");
+
+        var request = Assert.Single(_apple.Requests).Request;
+        Assert.Equal("10", request.Headers.GetValues("apns-priority").Single());
+        var expires = long.Parse(request.Headers.GetValues("apns-expiration").Single());
+        Assert.InRange(expires, before.AddHours(1).ToUnixTimeSeconds(), DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds());
+    }
+
+    [Fact]
+    public async Task TheSignedToken_IsES256_WithWhenItWasMade()
+    {
+        var before = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        await Sender().SendAsync(Token, "Title", "Body.");
+
+        var jwt = Assert.Single(_apple.Requests).Request.Headers.GetValues("authorization").Single()["bearer ".Length..].Split('.');
+        using var header = JsonDocument.Parse(Base64Url.DecodeFromChars(jwt[0]));
+        Assert.Equal("ES256", header.RootElement.GetProperty("alg").GetString());
+        using var claims = JsonDocument.Parse(Base64Url.DecodeFromChars(jwt[1]));
+        Assert.InRange(claims.RootElement.GetProperty("iat").GetInt64(), before, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+    }
 }
