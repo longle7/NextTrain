@@ -266,7 +266,10 @@ export const getAlerts = () => api<Alert[]>('/alerts')
 export const UPCOMING_REFRESH_MS = 10 * 60_000
 export const upcomingAlertsPath = (busRoutes?: string) => (busRoutes ? `/alerts/upcoming?routes=${encodeURIComponent(busRoutes)}` : '/alerts/upcoming')
 
-// Routes and stations almost never change. ROUTES is subway lines then bus routes; `usePolling(getRoutes, ROUTES)`.
+// Routes and stations almost never change. ROUTES is subway lines then bus routes; `usePolling(getRoutes, ROUTES, STATIC_REFRESH_MS)`.
+// Polled once a day: the copy kept on the phone is shown and not fetched again until it's a day old (the API imports
+// stations daily). Your commutes too: only this phone changes them, and it keeps its copy up to date when it does.
+export const STATIC_REFRESH_MS = 24 * 3600_000
 export const ROUTES = '/routes?type=all'
 export const getRoutes = fetchOnce<Route[]>(ROUTES)
 export const getStations = fetchOnce<Station[]>('/stations')
@@ -389,11 +392,15 @@ const OPTIONAL = new Set(['square', 'sq', 'station', 'stop', 't', 'at', 'and'])
 
 const words = (text: string) => text.toLowerCase().replaceAll("'", '').split(/[^a-z0-9]+/).filter(Boolean)
 
-// Each name's words, worked out once: searching ~6,600 bus stops on every keystroke has to be quick on a phone.
-const wordsCache = new WeakMap<Station, string[]>()
+// Each name's words (and them joined), worked out once: searching ~6,600 bus stops on every keystroke has to be quick
+// on a phone.
+const wordsCache = new WeakMap<Station, { words: string[]; text: string }>()
 const nameWords = (station: Station) => {
   let cached = wordsCache.get(station)
-  if (!cached) wordsCache.set(station, (cached = words(station.name)))
+  if (!cached) {
+    const w = words(station.name)
+    wordsCache.set(station, (cached = { words: w, text: w.join(' ') }))
+  }
   return cached
 }
 
@@ -404,12 +411,13 @@ const nameWords = (station: Station) => {
 export function searchStations(stations: Station[], query: string, limit = 8): Station[] {
   const q = words(query)
   if (q.length === 0) return []
+  const qText = q.join(' ')
   const rank = (station: Station) => {
-    const name = nameWords(station)
+    const { words: name, text } = nameWords(station)
     const matches = (w: string) => name.some((n) => n.startsWith(w) || ALTERNATIVES[w]?.some((alt) => n.startsWith(alt)))
-    if (name.join(' ').startsWith(q.join(' '))) return 0
+    if (text.startsWith(qText)) return 0
     if (q.some(matches) && q.every((w) => matches(w) || OPTIONAL.has(w))) return 1
-    if (name.join(' ').includes(q.join(' '))) return 2
+    if (text.includes(qText)) return 2
     return undefined
   }
   return stations

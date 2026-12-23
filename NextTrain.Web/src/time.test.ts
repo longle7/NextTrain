@@ -80,7 +80,8 @@ describe('agoLabel', () => {
 })
 
 describe('noTrainsMessage', () => {
-  const at = (hour: number) => new Date(2026, 8, 29, hour, 30)
+  // Half past `hour` in Boston (EDT), wherever the phone is: the subway closes on Boston's clock.
+  const at = (hour: number) => new Date(Date.UTC(2026, 8, 29, hour + 4, 30))
 
   it('points to the alert when one explains the gap, even at night', () => {
     expect(noTrainsMessage(true, at(15))).toMatch(/See the service alert above/)

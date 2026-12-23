@@ -76,6 +76,29 @@ describe('plannedFor', () => {
     expect(plannedFor([redNextMonth], { routeIds: ['Red'] }, 'Mon,Tue,Wed,Thu,Fri,Sat,Sun', now)).toBeUndefined()
   })
 
+  it('counts the last day of a change that ends earlier in the day than it started', () => {
+    // Friday 8:45 PM to Saturday 8:45 PM: Saturday's commute is hit, though the change ends before 8:45 PM came round.
+    const orangeOvernight = planned('orange-overnight', '2026-10-16T20:45:00-04:00', '2026-10-17T20:45:00-04:00', entity('Orange'))
+    expect(plannedFor([orangeOvernight], { routeIds: ['Orange'] }, 'Sat', now)?.id).toBe('orange-overnight')
+  })
+
+  it('counts a short change on the day it happens, never the day before', () => {
+    // 1 AM to 3 AM Wednesday: over before Tuesday's commute could be hit, and the service day it ends is Tuesday's.
+    const redLateNight = planned('red-late-night', '2026-10-14T01:00:00-04:00', '2026-10-14T03:00:00-04:00', entity('Red'))
+    expect(plannedFor([redLateNight], { routeIds: ['Red'] }, 'Tue', now)).toBeUndefined()
+    // 8:45 to 11 PM Friday: Friday, the day it happens.
+    const blueEvening = planned('blue-evening', '2026-10-16T20:45:00-04:00', '2026-10-16T23:00:00-04:00', entity('Blue'))
+    expect(plannedFor([blueEvening], { routeIds: ['Blue'] }, 'Fri', now)?.id).toBe('blue-evening')
+    expect(plannedFor([blueEvening], { routeIds: ['Blue'] }, 'Thu', now)).toBeUndefined()
+  })
+
+  it('counts every day across the spring clock change', () => {
+    // Saturday 11:30 PM, 6 March 2027 to Monday 3 AM: Sunday the 7th loses an hour at 2 AM but is still covered.
+    const marchNow = new Date('2027-03-01T12:00:00-05:00')
+    const greenWeekend = planned('green-weekend', '2027-03-06T23:30:00-05:00', '2027-03-08T03:00:00-04:00', entity('Green-E'))
+    expect(plannedFor([greenWeekend], { routeIds: ['Green-E'] }, 'Sun', marchNow)?.id).toBe('green-weekend')
+  })
+
   it('ends a Friday change at 3 AM Saturday on Friday, the service day it belongs to', () => {
     const orangeFriday = planned('orange-friday', '2026-10-16T03:00:00-04:00', '2026-10-17T03:00:00-04:00', entity('Orange'))
     expect(plannedFor([orangeFriday], { routeIds: ['Orange'] }, 'Sat', now)).toBeUndefined()

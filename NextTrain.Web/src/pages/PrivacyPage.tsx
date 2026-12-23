@@ -16,7 +16,9 @@ export default function PrivacyPage() {
           <li>
             <strong>Saved commutes.</strong> The station, line, direction, times, and days of commutes you save, so we can
             show them to you. They're stored on our server under a random ID the app creates on your device, not your
-            name, email, phone number, or Apple ID. We keep them until you delete them.
+            name, email, phone number, or Apple ID. We keep them until you delete them. We also combine everyone's commute
+            times and days, without IDs or stations, into the hours our server needs to be on to send alerts; a nightly
+            automated job on GitHub reads only those combined hours to schedule it.
           </li>
           <li>
             <strong>Delay alerts, only if you turn them on (iPhone app).</strong> We store the push token Apple gives your

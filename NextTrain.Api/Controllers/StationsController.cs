@@ -112,8 +112,7 @@ namespace NextTrain.Api.Controllers
 
             // Subway lines always. Buses too when asked (older app versions don't ask, and know nothing about buses),
             // at a bus-only stop, or for one of this stop's bus routes (a bus commute).
-            var withBuses = bus || station.RouteId == "" || (route is not null && station.ServesBus(route));
-            var routeIds = string.Join(",", station.SubwayRouteIds().Concat(withBuses ? station.BusRouteIds() : []));
+            var routeIds = station.PredictionRouteIds(route, bus);
             if (routeIds == "") return Ok(Array.Empty<PredictionResponse>());
 
             // Fetch all of those routes, then filter below: that way every route/direction combination for this

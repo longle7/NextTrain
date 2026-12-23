@@ -18,6 +18,15 @@ let ready: Promise<void> | undefined
  */
 export function loadMapKit(): Promise<void> {
   ready ??= new Promise<void>((resolve, reject) => {
+    // The first token is fetched while the script downloads, not after (a sleeping API can be slow to answer); MapKit
+    // asks again for each later one, when the last expires.
+    let first: Promise<string> | undefined = getMapKitToken()
+    first.catch(() => {}) // handled when MapKit asks for it; until then, not an unhandled rejection
+    const token = () => {
+      const t = first ?? getMapKitToken()
+      first = undefined
+      return t
+    }
     const script = Object.assign(document.createElement('script'), {
       src: MAPKIT_URL,
       integrity: MAPKIT_INTEGRITY,
@@ -31,7 +40,7 @@ export function loadMapKit(): Promise<void> {
       mapkit.addEventListener('load', step)
       mapkit.addEventListener('error', (event) => reject(new Error(`MapKit: ${event.status}`)))
       mapkit.addEventListener('load-error', () => reject(new Error('MapKit failed to load')))
-      mapkit.init({ authorizationCallback: (done) => void getMapKitToken().then(done, reject), libraries: ['full-map', 'services'] })
+      mapkit.init({ authorizationCallback: (done) => void token().then(done, reject), libraries: ['full-map', 'services'] })
     }
     script.onerror = () => {
       script.remove()

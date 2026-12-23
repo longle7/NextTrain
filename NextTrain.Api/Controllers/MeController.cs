@@ -22,14 +22,17 @@ namespace NextTrain.Api.Controllers
         }
 
         // DELETE /me: the app's "Delete my data" (the App Store requires in-app deletion of a user's data): commutes,
-        // the phones that get notifications, and which notifications were sent.
+        // the phones that get notifications, and which notifications were sent. One transaction: all or nothing, and one
+        // commit (a journal written and flushed on the file share) instead of four.
         [HttpDelete]
         public async Task<IActionResult> Delete([FromHeader(Name = "X-User-Id"), Required, MaxLength(100)] string userId)
         {
+            await using var transaction = await _db.Database.BeginTransactionAsync();
             await _db.UserCommutes.Where(c => c.UserId == userId).ExecuteDeleteAsync();
             await _db.PushDevices.Where(d => d.UserId == userId).ExecuteDeleteAsync();
             await _db.SentNotifications.Where(n => n.UserId == userId).ExecuteDeleteAsync();
             await _db.LiveActivityTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync();
+            await transaction.CommitAsync();
             return NoContent();
         }
 
@@ -41,6 +44,10 @@ namespace NextTrain.Api.Controllers
             [FromHeader(Name = "X-User-Id"), Required, MaxLength(100)] string userId,
             PushTokenRequest request)
         {
+            // Nearly every launch sends the token already stored: a read, and no write (each write on the SQLite file
+            // share costs a journal and an fsync). Then no one else has it either: it moved here when it was stored.
+            if (await _db.PushDevices.AnyAsync(d => d.UserId == userId && d.Token == request.Token)) return NoContent();
+
             await _db.PushDevices.Where(d => d.Token == request.Token && d.UserId != userId).ExecuteDeleteAsync();
             var device = await _db.PushDevices.FirstOrDefaultAsync(d => d.UserId == userId);
             if (device is null)
@@ -64,15 +71,20 @@ namespace NextTrain.Api.Controllers
             LiveActivityRequest request)
         {
             if (!await _db.UserCommutes.AnyAsync(c => c.Id == request.CommuteId && c.UserId == userId)) return NotFound();
-            var endsAt = DateTimeOffset.FromUnixTimeSeconds(request.EndsAt).UtcDateTime;
-            if (endsAt <= DateTime.UtcNow || endsAt > DateTime.UtcNow.AddHours(24))
+            // Checked in seconds first: a number past year 9999 (milliseconds sent by mistake) can't become a date.
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (request.EndsAt <= now || request.EndsAt > now + 24 * 3600)
             {
                 ModelState.AddModelError(nameof(request.EndsAt), "The commute window must end within the next day.");
                 return ValidationProblem();
             }
+            var endsAt = DateTimeOffset.FromUnixTimeSeconds(request.EndsAt).UtcDateTime;
+            // Replaced in one transaction: one commit, not two, and never a moment with neither.
+            await using var transaction = await _db.Database.BeginTransactionAsync();
             await _db.LiveActivityTokens.Where(t => t.UserId == userId || t.Token == request.Token).ExecuteDeleteAsync();
             _db.LiveActivityTokens.Add(new LiveActivityToken { UserId = userId, CommuteId = request.CommuteId, Token = request.Token, EndsAtUtc = endsAt });
             await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
             return NoContent();
         }
 

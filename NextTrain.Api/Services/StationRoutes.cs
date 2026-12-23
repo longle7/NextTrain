@@ -26,6 +26,12 @@ namespace NextTrain.Api.Services
         public static string[] BusRouteIds(this Station s) =>
             (s.BusRoutes ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split(':')[0]).Distinct().ToArray();
 
+        // The routes a station's departures are fetched for (GET /stations/{id}/predictions, Live Activities): its subway
+        // lines, plus its buses when asked, at a bus-only stop, or for one of its bus routes. Always the whole set, then
+        // filtered by the caller, so everyone asking about the station shares one cached MBTA call.
+        public static string PredictionRouteIds(this Station s, string? routeId, bool bus = false) =>
+            string.Join(",", s.SubwayRouteIds().Concat(bus || s.RouteId == "" || (routeId is not null && s.ServesBus(routeId)) ? s.BusRouteIds() : []));
+
         // Straight-line meters between two points: a flat-earth distance, plenty for a walk between stops.
         public static double Meters(double lat1, double lon1, double lat2, double lon2)
         {
