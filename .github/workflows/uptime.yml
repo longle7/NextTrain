@@ -1,15 +1,16 @@
 name: Uptime
 
-# Is NextTrain up for riders? Every 15 minutes the website must load. Every 3 hours in Boston's daytime the API must
-# be healthy (its database answers) and answer with routes (so MBTA is reachable through it). The API runs from 4:30 AM
-# to 2 AM Eastern (its scale rule), so daytime checks find it awake. Running it by hand checks everything.
+# Is NextTrain up for riders? Every 15 minutes the website must load. Once a morning the API must be healthy (its
+# database answers) and answer with routes (so MBTA is reachable through it). Once, not every few hours: the API sleeps
+# outside riders' commute windows (wake-windows.yml), and each check that finds it asleep keeps it up, and billed, for
+# several minutes. 12:00 UTC is 7-8 AM in Boston, inside morning commutes. Running it by hand checks everything.
 # A failed check fails the run, and GitHub emails the repository owner about failed scheduled runs. Free for public
 # repositories. GitHub may start a scheduled run a few minutes late, and pauses schedules after 60 days without commits.
 
 on:
   schedule:
     - cron: '*/15 * * * *'
-    - cron: '0 0,12,15,18,21 * * *' # 8 AM-8 PM Eastern in summer, 7 AM-7 PM in winter
+    - cron: '0 12 * * *' # 8 AM Eastern in summer, 7 AM in winter
   workflow_dispatch:
 
 permissions: {}
@@ -35,5 +36,5 @@ jobs:
           test "$count" -gt 100 || { echo "::error::The API answered with $count routes; expected 150+ (subway and bus)."; exit 1; }
 
       - name: Website loads
-        if: github.event.schedule != '0 0,12,15,18,21 * * *'
+        if: github.event.schedule != '0 12 * * *'
         run: curl --fail --silent --show-error --max-time 20 --retry 3 --retry-delay 20 --retry-all-errors --output /dev/null "$SITE/"
