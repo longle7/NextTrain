@@ -179,7 +179,13 @@ app.UseStatusCodePages();
 // ponytail: migrate on startup, move to a deploy step if multiple instances run at once.
 using (var scope = app.Services.CreateScope())
 {
-    scope.ServiceProvider.GetRequiredService<NextTrainDbContext>().Database.Migrate();
+    var db = scope.ServiceProvider.GetRequiredService<NextTrainDbContext>().Database;
+    db.Migrate();
+    // EF creates SQLite files in WAL mode, which needs memory shared between processes on one machine: over the Azure
+    // Files share, a new revision couldn't open the file while the old one still had it, so every deploy crash-looped
+    // until the nightly scale to zero. The rollback journal works over SMB. The mode is stored in the file, so this
+    // switches the production file once (the first start with no other replica running) and is a no-op after.
+    db.ExecuteSqlRaw("PRAGMA journal_mode = DELETE;");
 }
 
 // Development only: Swagger, and a manual station import (not mapped at all in other environments).
