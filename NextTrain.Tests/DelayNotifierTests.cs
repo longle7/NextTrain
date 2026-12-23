@@ -147,6 +147,22 @@ public class DelayNotifierTests
     }
 
     [Fact]
+    public async Task ANotificationAppleFailedToTake_IsTriedAgainNextRound()
+    {
+        var notifier = Seed();
+        _mbta.Alerts.Add(Alert("red", "SUSPENSION", 7));
+        _apns.Down.Add(AliceToken);
+
+        await notifier.RunOnceAsync(MondayMorning);
+        _apns.Down.Clear();
+        await notifier.RunOnceAsync(MondayMorning.AddMinutes(1));
+
+        Assert.Equal(2, _apns.Sent.Count(s => s.Token == AliceToken));
+        using var db = TestDb.Open();
+        Assert.Equal(["alice:red"], db.SentNotifications.Where(n => n.UserId == "alice").Select(n => n.UserId + ":" + n.AlertId));
+    }
+
+    [Fact]
     public async Task SentNotifications_AreForgottenAfterAWeek_OnTheHour()
     {
         var notifier = Seed();
@@ -164,5 +180,112 @@ public class DelayNotifierTests
 
         using var after = TestDb.Open();
         Assert.Equal(["recent"], after.SentNotifications.Select(n => n.AlertId));
+    }
+
+    [Theory]
+    [InlineData("2026-03-09T11:45:00Z")] // the Monday after clocks spring forward: 7:45 EDT
+    [InlineData("2026-11-02T12:45:00Z")] // the Monday after they fall back: 7:45 EST
+    public async Task ARound_UsesBostonsClock_EitherSideOfDaylightSaving(string utc)
+    {
+        var notifier = Seed();
+        _mbta.Alerts.Add(Alert("red", "SUSPENSION", 7));
+
+        await notifier.RunOnceAsync(DateTimeOffset.Parse(utc, CultureInfo.InvariantCulture));
+
+        Assert.Equal([AliceToken], _apns.Sent.Select(s => s.Token));
+    }
+
+    [Theory]
+    [InlineData("2026-03-09T12:45:00Z")] // 8:45 EDT: an hour off would still call it 7:45
+    [InlineData("2026-11-02T11:45:00Z")] // 6:45 EST
+    public async Task ARound_OutsideTheCommute_EitherSideOfDaylightSaving_SendsNothing(string utc)
+    {
+        var notifier = Seed();
+        _mbta.Alerts.Add(Alert("red", "SUSPENSION", 7));
+
+        await notifier.RunOnceAsync(DateTimeOffset.Parse(utc, CultureInfo.InvariantCulture));
+
+        Assert.Empty(_apns.Sent);
+    }
+
+    [Fact]
+    public void IsDue_UsesTheLocalDay_NotUtcs()
+    {
+        // Sunday 9 PM in Boston is already Monday in UTC: a weekday commute isn't due.
+        var commute = Commute();
+        commute.WindowStartLocal = new TimeSpan(21, 0, 0);
+        commute.WindowEndLocal = new TimeSpan(22, 0, 0);
+
+        Assert.False(DelayNotifier.IsDue(commute, new DateTime(2026, 10, 11, 21, 0, 0)));
+        Assert.True(DelayNotifier.IsDue(commute, new DateTime(2026, 10, 12, 21, 0, 0)));
+    }
+
+    [Theory]
+    [InlineData("SUSPENSION", 3, true)]
+    [InlineData("SHUTTLE", 3, true)]
+    [InlineData("NO_SERVICE", 3, true)]
+    [InlineData("STATION_CLOSURE", 3, true)]
+    [InlineData("STOP_CLOSURE", 3, true)]
+    [InlineData("DETOUR", 3, true)]
+    [InlineData("STOP_MOVE", 3, true)]
+    [InlineData("STOP_MOVED", 3, true)]
+    [InlineData("SUSPENSION", 2, false)] // even a disruption needs severity 3
+    [InlineData("DELAY", 5, true)]      // anything else at 5 and up
+    [InlineData("DELAY", 4, false)]
+    [InlineData("ELEVATOR_CLOSURE", 4, false)]
+    [InlineData("SOMETHING_NEW", 5, true)] // an effect MBTA adds later still counts by severity
+    public void Matches_DisruptionsFromSeverityThree_OthersFromFive(string effect, int severity, bool matched) =>
+        Assert.Equal(matched, DelayNotifier.Matches([Commute()], [Alert("a", effect, severity)]).Any());
+
+    [Fact]
+    public void Covers_AnEntityWithNothingSet_IsTheWholeSystem() =>
+        Assert.True(DelayNotifier.Covers(Alert("all", "SUSPENSION", 7, route: null), Commute(route: "1")));
+
+    [Fact]
+    public void Covers_AnyOfTheAlertsEntities_ButNotAnAlertWithNone()
+    {
+        var alert = Alert("two", "SUSPENSION", 7, route: "Orange");
+        alert.Attributes.InformedEntity.Add(new() { Route = "Red", Stop = "place-pktrm", DirectionId = 0 });
+
+        Assert.True(DelayNotifier.Covers(alert, Commute()));
+        Assert.False(DelayNotifier.Covers(alert, Commute(direction: 1)));
+
+        alert.Attributes.InformedEntity.Clear();
+        Assert.False(DelayNotifier.Covers(alert, Commute()));
+    }
+
+    [Fact]
+    public async Task ARound_WithoutASummary_TitlesItAlertOnYourCommute()
+    {
+        var notifier = Seed();
+        var alert = Alert("red", "SUSPENSION", 7);
+        alert.Attributes.ServiceEffect = null;
+        _mbta.Alerts.Add(alert);
+
+        await notifier.RunOnceAsync(MondayMorning);
+
+        Assert.Equal([(AliceToken, "Alert on your commute", "red header")], _apns.Sent);
+    }
+
+    [Fact]
+    public async Task ARound_WithNoCommutesDue_DoesNotAskMbta()
+    {
+        var notifier = Seed();
+        var mbta = new ThrowingAlerts();
+        var services = new ServiceCollection()
+            .AddDbContext<NextTrainDbContext>(options => options.UseSqlite(TestDb.ConnectionString))
+            .AddSingleton<IMbtaClient>(mbta)
+            .BuildServiceProvider();
+        notifier = new DelayNotifier(services.GetRequiredService<IServiceScopeFactory>(), _apns, NullLogger<DelayNotifier>.Instance);
+
+        await notifier.RunOnceAsync(MondayMorning.AddHours(4)); // would throw if it asked for alerts
+
+        Assert.Empty(_apns.Sent);
+    }
+
+    // Alerts that fail as MBTA does when it's down.
+    private class ThrowingAlerts : FakeMbtaClient, IMbtaClient
+    {
+        Task<IReadOnlyList<MbtaAlertDto>> IMbtaClient.GetSubwayAlertsAsync() => throw new HttpRequestException("MBTA is down");
     }
 }

@@ -5,21 +5,22 @@ import { AppLogo, ErrorBoundary, NotFound, Status } from './components'
 import ConsentBanner from './ConsentBanner'
 import Welcome from './Welcome'
 import { useOnline } from './usePolling'
-import CommutePage from './pages/CommutePage'
-import CookiesPage from './pages/CookiesPage'
 import HomePage from './pages/HomePage'
-import LinePage from './pages/LinePage'
-import LinesPage from './pages/LinesPage'
-import PrivacyPage from './pages/PrivacyPage'
-import SettingsPage from './pages/SettingsPage'
-import StationPage from './pages/StationPage'
-import SupportPage from './pages/SupportPage'
-import TermsPage from './pages/TermsPage'
-import TripPage from './pages/TripPage'
 import { lastMapView } from './mapSession'
 
-// The map loads Apple's MapKit JS (about 240 KB), so it loads only when opened: a faster first launch.
+// Home is in the first download; every other page is its own file, loaded when first opened, so the app has less
+// JavaScript to download and parse before Home shows. The map also loads Apple's MapKit JS (about 240 KB).
+const CommutePage = lazy(() => import('./pages/CommutePage'))
+const CookiesPage = lazy(() => import('./pages/CookiesPage'))
+const LinePage = lazy(() => import('./pages/LinePage'))
+const LinesPage = lazy(() => import('./pages/LinesPage'))
 const MapPage = lazy(() => import('./pages/MapPage'))
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'))
+const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const StationPage = lazy(() => import('./pages/StationPage'))
+const SupportPage = lazy(() => import('./pages/SupportPage'))
+const TermsPage = lazy(() => import('./pages/TermsPage'))
+const TripPage = lazy(() => import('./pages/TripPage'))
 
 const TABS = ['/', '/lines', '/map']
 

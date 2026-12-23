@@ -33,8 +33,10 @@ namespace NextTrain.Api.Controllers
             [FromQuery, RegularExpression(StationRoutes.StopIdPattern)] string? off = null)
         {
             var now = clock.GetUtcNow();
+            // Both legs' MBTA calls at once; neither needs the other's answer.
+            var secondLegTask = LegTimes.DeparturesAsync(mbta, via, toRoute, toDirection, now);
             var firstLeg = await LegTimes.RidesAsync(mbta, from, route, direction, off ?? via, now);
-            var secondLeg = await LegTimes.DeparturesAsync(mbta, via, toRoute, toDirection, now);
+            var secondLeg = await secondLegTask;
             return ConnectionAdvice.Plan(firstLeg, secondLeg.Select(p => p.Attributes.DepartureTime!.Value), TimeSpan.FromMinutes(minutes));
         }
     }

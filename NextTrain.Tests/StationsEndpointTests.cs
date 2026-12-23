@@ -154,6 +154,17 @@ public class StationsEndpointTests : IDisposable
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString()); // never kept, though the answer would be
     }
 
+    [Fact]
+    public async Task GetPredictions_MbtaSendsNotJson_Returns503()
+    {
+        // A maintenance page or a cut-off answer with a 200: still MBTA's fault, not a bug here.
+        _mbta.PredictionsError = new System.Text.Json.JsonException("'<' is an invalid start of a value.");
+
+        var response = await _client.GetAsync("/stations/place-pktrm/predictions");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
     // As long as MbtaClient keeps each answer, so a phone's refresh within that time doesn't wake the server.
     [Theory]
     [InlineData("/vehicles", 10)]

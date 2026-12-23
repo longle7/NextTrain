@@ -109,7 +109,12 @@ namespace NextTrain.Api.Services
             var busStops = MergeBusStops(memberships);
             if (busStops.Count == 0) return; // MBTA answered with nothing: keep what we have rather than wipe it
 
+            // Under half the bus-only stops we have: more likely a bad answer than half the bus network closing
+            // overnight. Change nothing, or the stops (and subway stations) it left out would lose their buses.
             var existingById = await _dbContext.Stations.ToDictionaryAsync(s => s.MbtaStopId);
+            var listed = busStops.Select(s => s.MbtaStopId).ToHashSet();
+            if (listed.Count < existingById.Values.Count(s => s.RouteId == "") / 2) return;
+
             foreach (var stop in busStops)
             {
                 if (!existingById.TryGetValue(stop.MbtaStopId, out var existing))
@@ -128,18 +133,15 @@ namespace NextTrain.Api.Services
                 }
             }
 
-            var listed = busStops.Select(s => s.MbtaStopId).ToHashSet();
             foreach (var station in existingById.Values.Where(s => s.RouteId != "" && s.BusRoutes != null && !listed.Contains(s.MbtaStopId)))
             {
                 Update(station, station.Name, station.Latitude, station.Longitude, station.IsAccessible, station.RouteId, null, station.AverageWeekdayBoardings, station.Landmark);
             }
 
-            // Bus stops MBTA no longer lists. Skipped if MBTA listed under half the stops we have: more likely a bad
-            // answer than half the bus network closing overnight. A stop a commute boards or changes at stays until it's edited.
+            // Bus stops MBTA no longer lists. A stop a commute boards or changes at stays until it's edited.
             // ponytail: a stop that moves gets a new ID, so a commute on the old one stops getting buses; tell the rider if it happens.
             var gone = existingById.Values.Where(s => s.RouteId == "" && !listed.Contains(s.MbtaStopId)).ToList();
-            var busOnlyBefore = existingById.Values.Count(s => s.RouteId == "");
-            if (gone.Count > 0 && listed.Count >= busOnlyBefore / 2)
+            if (gone.Count > 0)
             {
                 var goneIds = gone.Select(s => s.Id).ToList();
                 var inUse = await _dbContext.UserCommutes.Where(c => goneIds.Contains(c.StationId)).Select(c => c.StationId)
