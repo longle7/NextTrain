@@ -1,4 +1,4 @@
-// node --test tools/landmarks/
+// node --test "tools/landmarks/*.test.mjs"  (Node 22+ reads a bare folder as a file to run, so name the files)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { label, pickLandmarks, tier } from './pick.mjs'
