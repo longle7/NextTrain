@@ -1,7 +1,7 @@
 import { Link, useParams, useSearchParams } from 'react-router'
 import { alertsFor } from '../alerts'
 import {
-  ALERTS_REFRESH_MS, api, BUS_VEHICLES_REFRESH_MS, findRoute, getAlerts, getRoutes, isSubwayRoute, ROUTES, routeName, UPCOMING_REFRESH_MS, upcomingAlertsPath,
+  ALERTS_REFRESH_MS, api, BUS_VEHICLES_REFRESH_MS, findRoute, getAlerts, getRoutes, isSubwayRoute, ROUTES, STATIC_REFRESH_MS, routeName, UPCOMING_REFRESH_MS, upcomingAlertsPath,
   type Alert, type Station, type Vehicle,
 } from '../api'
 import { AlertBanner, Card, LineBadge, LoadingText, NotFound, secondaryButton, Status, StationLink } from '../components'
@@ -22,7 +22,7 @@ export default function LinePage() {
   const [params, setParams] = useSearchParams()
   const sort: Sort = SORTS.find((s) => s.id === params.get('sort'))?.id ?? 'line'
 
-  const routes = usePolling(getRoutes, ROUTES)
+  const routes = usePolling(getRoutes, ROUTES, STATIC_REFRESH_MS)
   const route = findRoute(routes.data, routeId)
   // Known before routes load (bus route IDs are numbers or MBTA's, like "741"), so the right data is fetched at once.
   const bus = route ? route.type === 'bus' : !isSubwayRoute(routeId)

@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { alertsFor, effectLabel, majorAlert } from '../alerts'
-import { ALERTS_REFRESH_MS, getAlerts, getRoutes, ROUTES, searchRoutes, type Alert } from '../api'
+import { ALERTS_REFRESH_MS, getAlerts, getRoutes, ROUTES, STATIC_REFRESH_MS, searchRoutes, type Alert } from '../api'
 import { Card, LineBadge, SearchInput, Status, WarningIcon } from '../components'
 import { failure, usePolling, useTitle } from '../usePolling'
 
 export default function LinesPage() {
-  const routes = usePolling(getRoutes, ROUTES)
+  const routes = usePolling(getRoutes, ROUTES, STATIC_REFRESH_MS)
   const alerts = usePolling(getAlerts, 'alerts', ALERTS_REFRESH_MS)
   const [query, setQuery] = useState('')
   const navigate = useNavigate()

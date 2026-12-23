@@ -115,21 +115,10 @@ namespace NextTrain.Api.Controllers
             return CommuteResponse.From(commute);
         }
 
-        // DELETE /commutes/5
+        // DELETE /commutes/5. One statement: nothing to load first (it used to read the commute and its three stations).
         [HttpDelete("{id:int}")]
-        public async Task<IActionResult> Delete(int id, [FromHeader(Name = "X-User-Id"), Required, MaxLength(100)] string userId)
-        {
-            var commute = await FindAsync(id, userId);
-            if (commute is null)
-            {
-                return NotFound();
-            }
-
-            _db.UserCommutes.Remove(commute);
-            await _db.SaveChangesAsync();
-
-            return NoContent();
-        }
+        public async Task<IActionResult> Delete(int id, [FromHeader(Name = "X-User-Id"), Required, MaxLength(100)] string userId) =>
+            await _db.UserCommutes.Where(c => c.Id == id && c.UserId == userId).ExecuteDeleteAsync() == 0 ? NotFound() : NoContent();
 
         // Another user's commute is reported as 404, so IDs don't leak.
         private Task<UserCommute?> FindAsync(int id, string userId, bool tracked = true) =>
@@ -248,14 +237,15 @@ namespace NextTrain.Api.Controllers
         }
     }
 
-    // The Transfer* fields are optional (see TryTransferAsync); apps before 1.3 never send them.
+    // The Transfer* fields are optional (see TryTransferAsync); apps before 1.3 never send them. The IDs are bounded
+    // and shaped like MBTA's before any lookup, as every other endpoint checks them; nothing a real app sends is refused.
     public record CommuteRequest(
-        [Required] string MbtaStopId,
-        [Required] string RouteId,
+        [Required, MaxLength(50)] string MbtaStopId,
+        [Required, RegularExpression(StationRoutes.RouteIdPattern)] string RouteId,
         [Range(0, 1)] int DirectionId,
         TimeOnly WindowStart,
         TimeOnly WindowEnd,
-        string ActiveDays = "Mon,Tue,Wed,Thu,Fri",
+        [Required(AllowEmptyStrings = true), MaxLength(100)] string ActiveDays = "Mon,Tue,Wed,Thu,Fri", // null would crash the Split; "" gets the list message
         [MaxLength(50)] string? TransferStopId = null,
         [RegularExpression(StationRoutes.RouteIdPattern)] string? TransferRouteId = null,
         [Range(0, 1)] int? TransferDirectionId = null,
