@@ -196,6 +196,8 @@ public class CommutesEndpointTests : IDisposable
 
         await bob.PutAsJsonAsync("/me/push-token", PushToken('b')); // same phone, new user ID (iOS cleared the app's storage)
         Assert.Equal(["bob:b"], PushDevices());
+        Assert.Equal(HttpStatusCode.NoContent, (await bob.PutAsJsonAsync("/me/push-token", PushToken('b'))).StatusCode); // next launch, same token
+        Assert.Equal(["bob:b"], PushDevices());
 
         Assert.Equal(HttpStatusCode.NoContent, (await bob.DeleteAsync("/me/push-token")).StatusCode);
         Assert.Empty(PushDevices());
