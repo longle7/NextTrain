@@ -43,8 +43,12 @@ export const STALE_AFTER_SECONDS = 60
 /** "45s ago" or "3 min ago". */
 export const agoLabel = (seconds: number) => (seconds < 60 ? `${seconds}s ago` : `${Math.floor(seconds / 60)} min ago`)
 
+// One formatter for every clock time: toLocaleTimeString with options builds a new one per call (about 12x slower), and
+// countdowns format every departure every second.
+const clockFormat = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' })
+
 /** "7:45 AM" in the device's locale. */
-export const clock = (time: Date | string) => new Date(time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+export const clock = (time: Date | string) => clockFormat.format(new Date(time))
 
 /**
  * When a planned change applies: "Sat, Oct 17 – Sun, Oct 18". MBTA's periods end at 3 AM, the end of a service day,

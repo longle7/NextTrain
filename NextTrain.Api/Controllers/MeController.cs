@@ -41,6 +41,10 @@ namespace NextTrain.Api.Controllers
             [FromHeader(Name = "X-User-Id"), Required, MaxLength(100)] string userId,
             PushTokenRequest request)
         {
+            // Nearly every launch sends the token already stored: a read, and no write (each write on the SQLite file
+            // share costs a journal and an fsync). Then no one else has it either: it moved here when it was stored.
+            if (await _db.PushDevices.AnyAsync(d => d.UserId == userId && d.Token == request.Token)) return NoContent();
+
             await _db.PushDevices.Where(d => d.Token == request.Token && d.UserId != userId).ExecuteDeleteAsync();
             var device = await _db.PushDevices.FirstOrDefaultAsync(d => d.UserId == userId);
             if (device is null)

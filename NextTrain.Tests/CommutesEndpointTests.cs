@@ -109,6 +109,23 @@ public class CommutesEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Create_OutOfShapeIds_Returns400_NamingTheField()
+    {
+        using var alice = ClientFor("alice");
+
+        var longStop = await alice.PostAsJsonAsync("/commutes", Request() with { MbtaStopId = new string('x', 51) });
+        var oddRoute = await alice.PostAsJsonAsync("/commutes", Request(route: "Red&filter[x]=1"));
+        var longDays = await alice.PostAsJsonAsync("/commutes", Request(days: string.Join(",", Enumerable.Repeat("Mon", 30))));
+
+        Assert.Equal(HttpStatusCode.BadRequest, longStop.StatusCode);
+        Assert.Contains("MbtaStopId", await longStop.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, oddRoute.StatusCode);
+        Assert.Contains("RouteId", await oddRoute.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, longDays.StatusCode);
+        Assert.Contains("ActiveDays", await longDays.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Create_OverTheLimit_Returns400_WithAMessage()
     {
         using var alice = ClientFor("alice");
@@ -178,6 +195,8 @@ public class CommutesEndpointTests : IDisposable
         Assert.Equal(["alice:b"], PushDevices());
 
         await bob.PutAsJsonAsync("/me/push-token", PushToken('b')); // same phone, new user ID (iOS cleared the app's storage)
+        Assert.Equal(["bob:b"], PushDevices());
+        Assert.Equal(HttpStatusCode.NoContent, (await bob.PutAsJsonAsync("/me/push-token", PushToken('b'))).StatusCode); // next launch, same token
         Assert.Equal(["bob:b"], PushDevices());
 
         Assert.Equal(HttpStatusCode.NoContent, (await bob.DeleteAsync("/me/push-token")).StatusCode);
