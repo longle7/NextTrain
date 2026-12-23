@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
 
+# Builds and tests only read the code: the token can't write to the repository, even from a dependency's install script.
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
