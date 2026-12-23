@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router'
 import { alertsFor, majorAlert } from '../alerts'
 import {
   ALERTS_REFRESH_MS, api, ApiError, busRouteIds, getAlerts, getRoutes, isSubwayRoute, PREDICTIONS_REFRESH_MS, ROUTES, STATIC_REFRESH_MS, stationRouteIds, stopTitle, towardLabel,
   type Alert, type Prediction, type Route, type Station,
 } from '../api'
+import { remembered } from '../cache'
 import { AccessibleIcon, AlertBanner, Card, LineBadge, LoadingText, NotFound, secondaryButton, Status } from '../components'
 import { hasStreetView, showLookAround } from '../lookAround'
 import { agoLabel, clock, departureLabel, groupDepartures, noTrainsMessage, secondsAgo, STALE_AFTER_SECONDS } from '../time'
@@ -14,10 +15,17 @@ const ACCESS_REFRESH_MS = 5 * 60_000
 
 export default function StationPage() {
   const { stopId = '' } = useParams()
-  const now = useNow()
   const routes = usePolling(getRoutes, ROUTES, STATIC_REFRESH_MS)
   const stationPath = `/stations/${encodeURIComponent(stopId)}`
-  const station = usePolling(() => api<Station>(stationPath), stationPath)
+  // The station as the page that linked here had it (a search result, Nearby), or from the phone's station list: no
+  // request for what's already on the phone. Otherwise from the API.
+  const linked = (useLocation().state as { station?: Station } | null)?.station
+  const known = useMemo(
+    () => (linked?.mbtaStopId === stopId ? linked : remembered<Station[]>('stations')?.data.find((s) => s.mbtaStopId === stopId)),
+    [linked, stopId],
+  )
+  const fetched = usePolling(() => (known ? Promise.resolve(undefined) : api<Station>(stationPath)), known ? 'station|known' : stationPath)
+  const station = known ? { data: known, error: undefined, updatedAt: undefined } : fetched
   // Its buses too: a station's bus routes, or everything at a bus stop. Timetable times fill in where nothing is
   // predicted (late at night, an infrequent bus).
   const predictionsPath = `${stationPath}/predictions?bus=true&schedules=true`
@@ -37,12 +45,6 @@ export default function StationPage() {
   const notFound = station.error instanceof ApiError && station.error.status === 404
   useTitle(notFound ? 'Stop not found' : station.data && stopTitle(station.data.name, station.data.landmark))
 
-  const groups = predictions.data ? groupDepartures(predictions.data, now) : []
-  // Trains and buses under their own headings at a station that has both.
-  const trainGroups = groups.filter((g) => isSubwayRoute(g.routeId))
-  const busGroups = groups.filter((g) => !isSubwayRoute(g.routeId))
-  const headings = trainGroups.length > 0 && busGroups.length > 0
-  const age = predictions.updatedAt && secondsAgo(predictions.updatedAt, now)
   const stationAlerts =
     station.data && alerts.data
       ? alertsFor([...alerts.data, ...(busAlerts.data ?? [])], {
@@ -125,20 +127,42 @@ export default function StationPage() {
 
       <Status error={failure(station) ?? failure(predictions)} loading={!predictions.data && !predictions.error} />
 
+      <LiveDepartures predictions={predictions} routes={routes.data} busOnly={busOnly} majorAlert={!!majorAlert(stationAlerts)} />
+    </>
+  )
+}
+
+// The countdowns, ticking every second on their own: the rest of the page re-renders only when its data changes.
+function LiveDepartures({ predictions, routes, busOnly, majorAlert }: {
+  predictions: { data?: Prediction[]; updatedAt?: Date }
+  routes: Route[] | undefined
+  busOnly: boolean
+  majorAlert: boolean
+}) {
+  const now = useNow()
+  const groups = predictions.data ? groupDepartures(predictions.data, now) : []
+  // Trains and buses under their own headings at a station that has both.
+  const trainGroups = groups.filter((g) => isSubwayRoute(g.routeId))
+  const busGroups = groups.filter((g) => !isSubwayRoute(g.routeId))
+  const headings = trainGroups.length > 0 && busGroups.length > 0
+  const age = predictions.updatedAt && secondsAgo(predictions.updatedAt, now)
+
+  return (
+    <>
       {predictions.data && groups.length === 0 && (
         <Card>
           <p className="text-neutral-500">
             {busOnly
               ? "No buses are predicted here right now. Some routes don't run late at night or on weekends."
-              : noTrainsMessage(!!majorAlert(stationAlerts), now)}
+              : noTrainsMessage(majorAlert, now)}
           </p>
         </Card>
       )}
 
       {headings && <h2 className="px-1 text-lg font-bold">Trains</h2>}
-      <Departures groups={trainGroups} routes={routes.data} now={now} />
+      <Departures groups={trainGroups} routes={routes} now={now} />
       {headings && <h2 className="px-1 text-lg font-bold">Buses</h2>}
-      <Departures groups={busGroups} routes={routes.data} now={now} />
+      <Departures groups={busGroups} routes={routes} now={now} />
 
       {age !== undefined &&
         (age > STALE_AFTER_SECONDS ? (

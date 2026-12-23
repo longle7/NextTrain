@@ -390,11 +390,15 @@ const OPTIONAL = new Set(['square', 'sq', 'station', 'stop', 't', 'at', 'and'])
 
 const words = (text: string) => text.toLowerCase().replaceAll("'", '').split(/[^a-z0-9]+/).filter(Boolean)
 
-// Each name's words, worked out once: searching ~6,600 bus stops on every keystroke has to be quick on a phone.
-const wordsCache = new WeakMap<Station, string[]>()
+// Each name's words (and them joined), worked out once: searching ~6,600 bus stops on every keystroke has to be quick
+// on a phone.
+const wordsCache = new WeakMap<Station, { words: string[]; text: string }>()
 const nameWords = (station: Station) => {
   let cached = wordsCache.get(station)
-  if (!cached) wordsCache.set(station, (cached = words(station.name)))
+  if (!cached) {
+    const w = words(station.name)
+    wordsCache.set(station, (cached = { words: w, text: w.join(' ') }))
+  }
   return cached
 }
 
@@ -405,12 +409,13 @@ const nameWords = (station: Station) => {
 export function searchStations(stations: Station[], query: string, limit = 8): Station[] {
   const q = words(query)
   if (q.length === 0) return []
+  const qText = q.join(' ')
   const rank = (station: Station) => {
-    const name = nameWords(station)
+    const { words: name, text } = nameWords(station)
     const matches = (w: string) => name.some((n) => n.startsWith(w) || ALTERNATIVES[w]?.some((alt) => n.startsWith(alt)))
-    if (name.join(' ').startsWith(q.join(' '))) return 0
+    if (text.startsWith(qText)) return 0
     if (q.some(matches) && q.every((w) => matches(w) || OPTIONAL.has(w))) return 1
-    if (name.join(' ').includes(q.join(' '))) return 2
+    if (text.includes(qText)) return 2
     return undefined
   }
   return stations
