@@ -248,14 +248,15 @@ namespace NextTrain.Api.Controllers
         }
     }
 
-    // The Transfer* fields are optional (see TryTransferAsync); apps before 1.3 never send them.
+    // The Transfer* fields are optional (see TryTransferAsync); apps before 1.3 never send them. The IDs are bounded
+    // and shaped like MBTA's before any lookup, as every other endpoint checks them; nothing a real app sends is refused.
     public record CommuteRequest(
-        [Required] string MbtaStopId,
-        [Required] string RouteId,
+        [Required, MaxLength(50)] string MbtaStopId,
+        [Required, RegularExpression(StationRoutes.RouteIdPattern)] string RouteId,
         [Range(0, 1)] int DirectionId,
         TimeOnly WindowStart,
         TimeOnly WindowEnd,
-        [Required(AllowEmptyStrings = true)] string ActiveDays = "Mon,Tue,Wed,Thu,Fri", // null would crash the Split; "" gets the list message
+        [Required(AllowEmptyStrings = true), MaxLength(100)] string ActiveDays = "Mon,Tue,Wed,Thu,Fri", // null would crash the Split; "" gets the list message
         [MaxLength(50)] string? TransferStopId = null,
         [RegularExpression(StationRoutes.RouteIdPattern)] string? TransferRouteId = null,
         [Range(0, 1)] int? TransferDirectionId = null,
