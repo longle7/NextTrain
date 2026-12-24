@@ -194,6 +194,14 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }))
 }
 
+// Deleting a commute that's already gone counts as done: an earlier delete whose answer was lost (a tunnel, a timeout
+// while the API woke) removed it on the server, and the phone's copy must drop it too, or it stays on Home for a day
+// with every further delete answered 404.
+export const deleteCommute = (id: number) =>
+  api<void>(`/commutes/${id}`, { method: 'DELETE' }).catch((e: unknown) => {
+    if (!(e instanceof ApiError && e.status === 404)) throw e
+  })
+
 // Trips between the stops near two places (GET /trips?from=1308:4,place-cool:7&to=place-gover:3: stop ID and minutes'
 // walk). No X-User-Id, like the map token: the server gets nearby stops and walks, not who's asking, and stores nothing.
 export const getTrips = async (path: string) => json<TripOption[]>(await request(`${API_URL}${path}`))
@@ -203,7 +211,9 @@ async function json<T>(response: Response): Promise<T> {
     // ASP.NET problem details: { title, errors: { Field: ["message"] } }
     const problem = await response.json().catch(() => undefined)
     const firstError = Object.values(problem?.errors ?? {}).flat()[0] as string | undefined
-    throw new ApiError(response.status, firstError ?? problem?.title ?? response.statusText)
+    // HTTP/2 has no status text, so a gateway's error page (the API waking up) would otherwise leave nothing to show.
+    const fallback = response.statusText || `Something went wrong (error ${response.status}). Please try again.`
+    throw new ApiError(response.status, firstError ?? problem?.title ?? fallback)
   }
   return (response.status === 204 ? undefined : response.json()) as Promise<T>
 }
@@ -264,7 +274,10 @@ export const getAlerts = () => api<Alert[]>('/alerts')
 export const UPCOMING_REFRESH_MS = 10 * 60_000
 export const upcomingAlertsPath = (busRoutes?: string) => (busRoutes ? `/alerts/upcoming?routes=${encodeURIComponent(busRoutes)}` : '/alerts/upcoming')
 
-// Routes and stations almost never change. ROUTES is subway lines then bus routes; `usePolling(getRoutes, ROUTES)`.
+// Routes and stations almost never change. ROUTES is subway lines then bus routes; `usePolling(getRoutes, ROUTES, STATIC_REFRESH_MS)`.
+// Polled once a day: the copy kept on the phone is shown and not fetched again until it's a day old (the API imports
+// stations daily). Your commutes too: only this phone changes them, and it keeps its copy up to date when it does.
+export const STATIC_REFRESH_MS = 24 * 3600_000
 export const ROUTES = '/routes?type=all'
 export const getRoutes = fetchOnce<Route[]>(ROUTES)
 export const getStations = fetchOnce<Station[]>('/stations')
@@ -387,11 +400,15 @@ const OPTIONAL = new Set(['square', 'sq', 'station', 'stop', 't', 'at', 'and'])
 
 const words = (text: string) => text.toLowerCase().replaceAll("'", '').split(/[^a-z0-9]+/).filter(Boolean)
 
-// Each name's words, worked out once: searching ~6,600 bus stops on every keystroke has to be quick on a phone.
-const wordsCache = new WeakMap<Station, string[]>()
+// Each name's words (and them joined), worked out once: searching ~6,600 bus stops on every keystroke has to be quick
+// on a phone.
+const wordsCache = new WeakMap<Station, { words: string[]; text: string }>()
 const nameWords = (station: Station) => {
   let cached = wordsCache.get(station)
-  if (!cached) wordsCache.set(station, (cached = words(station.name)))
+  if (!cached) {
+    const w = words(station.name)
+    wordsCache.set(station, (cached = { words: w, text: w.join(' ') }))
+  }
   return cached
 }
 
@@ -402,12 +419,13 @@ const nameWords = (station: Station) => {
 export function searchStations(stations: Station[], query: string, limit = 8): Station[] {
   const q = words(query)
   if (q.length === 0) return []
+  const qText = q.join(' ')
   const rank = (station: Station) => {
-    const name = nameWords(station)
+    const { words: name, text } = nameWords(station)
     const matches = (w: string) => name.some((n) => n.startsWith(w) || ALTERNATIVES[w]?.some((alt) => n.startsWith(alt)))
-    if (name.join(' ').startsWith(q.join(' '))) return 0
+    if (text.startsWith(qText)) return 0
     if (q.some(matches) && q.every((w) => matches(w) || OPTIONAL.has(w))) return 1
-    if (name.join(' ').includes(q.join(' '))) return 2
+    if (text.includes(qText)) return 2
     return undefined
   }
   return stations

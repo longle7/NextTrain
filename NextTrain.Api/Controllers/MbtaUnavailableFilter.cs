@@ -12,6 +12,7 @@ namespace NextTrain.Api.Controllers
     ///   1. A controller calls IMbtaClient, which calls the MBTA API with HttpClient.
     ///   2. If MBTA is down or returns an error, HttpClient throws HttpRequestException.
     ///      If it's too slow, our 10-second timeout (see Program.cs) throws TaskCanceledException.
+    ///      If it answers with something that isn't its JSON (a maintenance page, a cut-off body), JsonException.
     ///   3. The exception bubbles out of the controller action. MVC then runs this filter (registered for all
     ///      controllers in Program.cs), which replaces the crash with a 503 problem response.
     ///   4. The app sees 503 and shows "MBTA live data is temporarily unavailable" instead of a generic error.
@@ -34,7 +35,7 @@ namespace NextTrain.Api.Controllers
 
         public void OnException(ExceptionContext context)
         {
-            if (context.Exception is not (HttpRequestException or TaskCanceledException)) return;
+            if (context.Exception is not (HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)) return;
 
             // One line, no stack trace, at most once a minute: during an MBTA outage every request lands here, and the
             // production logs (warnings and up, capped per day) should show the outage, not fill up with it.

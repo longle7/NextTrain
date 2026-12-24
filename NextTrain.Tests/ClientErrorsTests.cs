@@ -12,17 +12,6 @@ namespace NextTrain.Tests;
 /// </summary>
 public class ClientErrorsTests : IDisposable
 {
-    // Collects what the API logs, to check what a report writes.
-    private sealed class CapturingLogger(ConcurrentQueue<string> lines) : ILogger, ILoggerProvider
-    {
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            lines.Enqueue(formatter(state, exception));
-        public ILogger CreateLogger(string categoryName) => this;
-        public void Dispose() { }
-    }
-
     private readonly ConcurrentQueue<string> _logged = new();
     private readonly WebApplicationFactory<Program> _factory;
 

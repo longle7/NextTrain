@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import {
-  api, ApiError, busDirections, busRouteIds, findRoute, getBusStops, getRoutes, getStations, isSubwayRoute, lineLabel, ROUTES, routeName,
+  api, ApiError, busDirections, busRouteIds, deleteCommute, findRoute, getBusStops, getRoutes, getStations, isSubwayRoute, lineLabel, ROUTES, STATIC_REFRESH_MS, routeName,
   searchStations, stationRouteIds, towardLabel,
   type Commute, type CommuteInput, type Route, type Station,
 } from '../api'
-import { forget } from '../cache'
+import { forget, remember, remembered } from '../cache'
 import { CHANGE_WALK_MINUTES, changeOptions, type CatchPoint } from '../changes'
 import { stepNumbers, WEEK } from '../commutes'
 import { Card, dangerButton, LineBadge, linkButton, NotFound, primaryButton, SearchInput, secondaryButton, Status, StopName } from '../components'
@@ -15,9 +15,12 @@ import { usePolling, useTitle } from '../usePolling'
 export default function CommutePage() {
   const { id } = useParams()
   const [params] = useSearchParams()
-  const existing = usePolling(() => (id ? api<Commute>(`/commutes/${id}`) : Promise.resolve(undefined)), id ?? 'new', undefined, {
+  // From the phone's copy of your commutes (kept up to date when this form saves), or else from the API.
+  const kept = id ? remembered<Commute[]>('commutes')?.data.find((c) => c.id === Number(id)) : undefined
+  const fetched = usePolling(() => (id && !kept ? api<Commute>(`/commutes/${id}`) : Promise.resolve(undefined)), kept ? 'kept' : (id ?? 'new'), undefined, {
     remember: false, // the form must start from the saved commute, never an older copy
   })
+  const existing = kept ? { data: kept, error: undefined } : fetched
   // Someone else's commute also answers 404 (see CommutesController), so this covers both.
   const notFound = existing.error instanceof ApiError && existing.error.status === 404
   useTitle(notFound ? 'Commute not found' : id ? 'Edit commute' : 'New commute')
@@ -29,8 +32,8 @@ export default function CommutePage() {
 
 function CommuteForm({ existing, initialStopId, initialRouteId }: { existing: Commute | undefined; initialStopId: string; initialRouteId: string }) {
   const navigate = useNavigate()
-  const routes = usePolling(getRoutes, ROUTES)
-  const stations = usePolling(getStations, 'stations')
+  const routes = usePolling(getRoutes, ROUTES, STATIC_REFRESH_MS)
+  const stations = usePolling(getStations, 'stations', STATIC_REFRESH_MS)
   const busStops = usePolling(getBusStops, '/bus-stops', undefined, { remember: false }) // ~1 MB: the browser caches it
   // Stations first, so a search for "Harvard" offers the station before the bus stops near it. Joined once, not on
   // every keystroke: there are ~7,000.
@@ -127,19 +130,26 @@ function CommuteForm({ existing, initialStopId, initialRouteId }: { existing: Co
         transferMinutes, transferFromStopId: catchPoint!.walk ? catchPoint!.off.mbtaStopId : undefined,
       }),
     }
-    await submit(() => api(existing ? `/commutes/${existing.id}` : '/commutes', { method: existing ? 'PUT' : 'POST', body: JSON.stringify(body) }))
+    await submit(
+      () => api<Commute>(existing ? `/commutes/${existing.id}` : '/commutes', { method: existing ? 'PUT' : 'POST', body: JSON.stringify(body) }),
+      (list, saved) => [...list.filter((c) => c.id !== saved!.id), saved!],
+    )
   }
 
   const remove = async () => {
-    if (existing && confirm('Delete this commute?')) await submit(() => api(`/commutes/${existing.id}`, { method: 'DELETE' }))
+    if (existing && confirm('Delete this commute?')) await submit(() => deleteCommute(existing.id), (list) => list.filter((c) => c.id !== existing.id))
   }
 
-  const submit = async (request: () => Promise<unknown>) => {
+  // `change` updates the phone's copy of your commutes with what the API answered, so Home shows the change at once
+  // instead of waiting for (or, offline, failing) a fresh /commutes. Home sorts them itself.
+  const submit = async <R,>(request: () => Promise<R>, change: (list: Commute[], answer: R) => Commute[]) => {
     setSaving(true)
     setError(undefined)
     try {
-      await request()
-      forget('commutes') // Home's offline copy is out of date now
+      const answer = await request()
+      const list = remembered<Commute[]>('commutes')?.data
+      if (list) remember('commutes', change(list, answer))
+      else forget('commutes')
       navigate('/', { replace: true })
     } catch (e) {
       setError((e as Error).message)

@@ -9,7 +9,8 @@ namespace NextTrain.Api.Services
     /// Delay notifications. Every minute: the commutes that are on, or start within 30 minutes (Boston time), of riders
     /// with notifications on; the major alerts on each one's line, station, and direction (as its Home card shows them);
     /// one notification per rider and alert. Off until an APNs key is configured (see ApnsSender).
-    /// The API keeps one copy running during service hours (its scale rule), so this runs whenever trains do.
+    /// The API keeps one copy running from Lead before each commute to its end (cron scale rules the wake-windows
+    /// workflow writes nightly from GET /ops/wake-windows), so this runs whenever a commute needs it.
     /// ponytail: assumes one copy; with more, two could send the same alert. Claim alerts in the database first if it scales out.
     /// </summary>
     public class DelayNotifier : BackgroundService
@@ -26,6 +27,12 @@ namespace NextTrain.Api.Services
         // 20-minute delay); MBTA marks smaller things (a closed staircase, minor delays) lower.
         private static readonly HashSet<string> Disruptions =
             ["SUSPENSION", "SHUTTLE", "NO_SERVICE", "STATION_CLOSURE", "STOP_CLOSURE", "DETOUR", "STOP_MOVE", "STOP_MOVED"];
+
+        // A deploy starts the new revision before the old one stops, and SQLite's locks don't reach between containers on
+        // the Azure Files share (mounted nobrl): one could take the other's half-written change for a crash and undo it.
+        // Waiting out the old revision (it's gone within about a minute) keeps the two off the file at once. Alerts lead
+        // the commute by half an hour, so a first round two minutes late costs nothing.
+        public static readonly TimeSpan StartupDelay = TimeSpan.FromMinutes(2);
 
         private readonly IServiceScopeFactory _scopes;
         private readonly IApnsSender _apns;
@@ -45,6 +52,7 @@ namespace NextTrain.Api.Services
                 _logger.LogInformation("Delay notifications are off: no APNs key is configured.");
                 return;
             }
+            await Task.Delay(StartupDelay, stoppingToken);
             using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
             do
             {

@@ -11,6 +11,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Read-only by default; the api job asks for what it needs (pushing its image, signing in to Azure).
+permissions:
+  contents: read
+
 # One deploy at a time, queued (never canceled): two at once made Static Web Apps cancel the first upload.
 concurrency:
   group: deploy
@@ -27,7 +31,11 @@ jobs:
   # without this, an older commit's deploy could finish last and put older code live. A skipped deploy loses nothing:
   # the newer commit's own deploy ships everything.
   latest:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # Only a CI run from a push to this repository deploys, never a pull request's run.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     outputs:
       current: ${{ steps.check.outputs.current }}

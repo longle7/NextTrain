@@ -71,8 +71,8 @@ namespace NextTrain.Api.Services
 
             var best = direct.Concat(changes).OrderBy(c => c.Score).Take(Candidates).ToList();
 
-            // The stops where people change weren't loaded with the ends.
-            foreach (var (id, station) in await lookup.GetByMbtaStopIdsAsync([.. best.SelectMany(c => new[] { c.Off?.Id, c.On?.Id }).OfType<string>()]))
+            // The stops where people change weren't loaded with the ends (unless they are ends).
+            foreach (var (id, station) in await lookup.GetByMbtaStopIdsAsync([.. best.SelectMany(c => new[] { c.Off?.Id, c.On?.Id }).OfType<string>().Where(id => !stations.ContainsKey(id))]))
             {
                 stations.TryAdd(id, station);
             }

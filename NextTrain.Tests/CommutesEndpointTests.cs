@@ -109,6 +109,23 @@ public class CommutesEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Create_OutOfShapeIds_Returns400_NamingTheField()
+    {
+        using var alice = ClientFor("alice");
+
+        var longStop = await alice.PostAsJsonAsync("/commutes", Request() with { MbtaStopId = new string('x', 51) });
+        var oddRoute = await alice.PostAsJsonAsync("/commutes", Request(route: "Red&filter[x]=1"));
+        var longDays = await alice.PostAsJsonAsync("/commutes", Request(days: string.Join(",", Enumerable.Repeat("Mon", 30))));
+
+        Assert.Equal(HttpStatusCode.BadRequest, longStop.StatusCode);
+        Assert.Contains("MbtaStopId", await longStop.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, oddRoute.StatusCode);
+        Assert.Contains("RouteId", await oddRoute.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, longDays.StatusCode);
+        Assert.Contains("ActiveDays", await longDays.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Create_OverTheLimit_Returns400_WithAMessage()
     {
         using var alice = ClientFor("alice");
@@ -198,6 +215,8 @@ public class CommutesEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await bob.PutAsJsonAsync("/me/live-activity", Activity('b'))).StatusCode); // not Bob's commute
         Assert.Equal(HttpStatusCode.BadRequest, (await alice.PutAsJsonAsync("/me/live-activity", Activity('a', DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds()))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await alice.PutAsJsonAsync("/me/live-activity", Activity('z'))).StatusCode); // not hex
+        // Milliseconds where seconds belong (a client bug) are past any date .NET can hold: a 400, not a crash.
+        Assert.Equal(HttpStatusCode.BadRequest, (await alice.PutAsJsonAsync("/me/live-activity", Activity('a', DateTimeOffset.UtcNow.AddMinutes(30).ToUnixTimeMilliseconds() * 1000))).StatusCode);
 
         Assert.Equal(HttpStatusCode.NoContent, (await alice.PutAsJsonAsync("/me/live-activity", Activity('a'))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await alice.PutAsJsonAsync("/me/live-activity", Activity('c'))).StatusCode); // a new one replaces it
