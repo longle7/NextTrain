@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  api, ApiError, busRouteIds, connectionsPath, forgetUserId, getMapKitToken, getTrips, isSubwayRoute, NETWORK_MESSAGE, routeName, searchStations, TIMEOUT_MESSAGE,
+  api, ApiError, busRouteIds, connectionsPath, deleteCommute, forgetUserId, getMapKitToken, getTrips, isSubwayRoute, NETWORK_MESSAGE, routeName, searchStations, TIMEOUT_MESSAGE,
   type Commute, type Route, type Station,
 } from './api'
 
@@ -311,5 +311,20 @@ describe('route names', () => {
   ])('busRouteIds of %j is %j', (busRoutes, expected) => {
     const stop: Station = { ...station('Nubian'), routeId: '', busRoutes }
     expect(busRouteIds(stop)).toEqual(expected)
+  })
+})
+
+describe('deleteCommute', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const answer = (status: number) => vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status })))
+
+  it('counts a commute the server no longer has as deleted, so the phone can drop it too', async () => {
+    answer(404)
+    await expect(deleteCommute(7)).resolves.toBeUndefined()
+  })
+
+  it('still fails when the server could not delete it, so the commute stays and the error shows', async () => {
+    answer(503)
+    await expect(deleteCommute(7)).rejects.toMatchObject({ status: 503 })
   })
 })

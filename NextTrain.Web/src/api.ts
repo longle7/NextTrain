@@ -194,6 +194,14 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }))
 }
 
+// Deleting a commute that's already gone counts as done: an earlier delete whose answer was lost (a tunnel, a timeout
+// while the API woke) removed it on the server, and the phone's copy must drop it too, or it stays on Home for a day
+// with every further delete answered 404.
+export const deleteCommute = (id: number) =>
+  api<void>(`/commutes/${id}`, { method: 'DELETE' }).catch((e: unknown) => {
+    if (!(e instanceof ApiError && e.status === 404)) throw e
+  })
+
 // Trips between the stops near two places (GET /trips?from=1308:4,place-cool:7&to=place-gover:3: stop ID and minutes'
 // walk). No X-User-Id, like the map token: the server gets nearby stops and walks, not who's asking, and stores nothing.
 export const getTrips = async (path: string) => json<TripOption[]>(await request(`${API_URL}${path}`))

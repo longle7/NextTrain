@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import {
-  api, ApiError, busDirections, busRouteIds, findRoute, getBusStops, getRoutes, getStations, isSubwayRoute, lineLabel, ROUTES, STATIC_REFRESH_MS, routeName,
+  api, ApiError, busDirections, busRouteIds, deleteCommute, findRoute, getBusStops, getRoutes, getStations, isSubwayRoute, lineLabel, ROUTES, STATIC_REFRESH_MS, routeName,
   searchStations, stationRouteIds, towardLabel,
   type Commute, type CommuteInput, type Route, type Station,
 } from '../api'
@@ -137,7 +137,7 @@ function CommuteForm({ existing, initialStopId, initialRouteId }: { existing: Co
   }
 
   const remove = async () => {
-    if (existing && confirm('Delete this commute?')) await submit(() => api(`/commutes/${existing.id}`, { method: 'DELETE' }), (list) => list.filter((c) => c.id !== existing.id))
+    if (existing && confirm('Delete this commute?')) await submit(() => deleteCommute(existing.id), (list) => list.filter((c) => c.id !== existing.id))
   }
 
   // `change` updates the phone's copy of your commutes with what the API answered, so Home shows the change at once
