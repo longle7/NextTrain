@@ -31,6 +31,7 @@ namespace NextTrain.Api.Services
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             if (!_apns.IsConfigured) return; // DelayNotifier already logs that push is off
+            await Task.Delay(DelayNotifier.StartupDelay, stoppingToken); // until a deploy's old revision has stopped
             using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
             do
             {
