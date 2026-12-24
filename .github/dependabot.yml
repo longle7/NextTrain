@@ -15,6 +15,9 @@ updates:
     ignore:
       - dependency-name: '@capacitor/*'
         update-types: [version-update:semver-major]
+      # @types/node follows the Node that CI, deploys and Capacitor's CLI run (24): move both together, by hand.
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: nuget
     directories: [/NextTrain.Api, /NextTrain.Tests]
@@ -35,3 +38,7 @@ updates:
     groups:
       actions:
         patterns: ['*']
+    # Pinned to the head of its v1 branch (what @v1 runs); Dependabot maps that to the v1 tag, a 2021 commit without
+    # the skip_api_build input deploy.yml passes.
+    ignore:
+      - dependency-name: Azure/static-web-apps-deploy
