@@ -10,6 +10,10 @@ on:
       - '.github/workflows/ios.yml'
   workflow_dispatch:
 
+# Read-only token: the build runs npm ci and Xcode on pull request code.
+permissions:
+  contents: read
+
 # A new push to the same pull request cancels the build of the old one.
 concurrency:
   group: ios-${{ github.ref }}
