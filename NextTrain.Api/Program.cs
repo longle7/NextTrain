@@ -193,7 +193,10 @@ app.UseStatusCodePages();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<NextTrainDbContext>().Database;
-    db.Migrate();
+    // Only when there's something to apply: Migrate first takes EF's lock, on SQLite a row that only Migrate deletes and
+    // that EF waits on forever, so a start killed while holding it (a crash-looping deploy) left every later start stuck
+    // until someone deleted the row. A start killed while applying a migration still would; those deploys are rare.
+    if (db.GetPendingMigrations().Any()) db.Migrate();
     // EF creates SQLite files in WAL mode, which needs memory shared between processes on one machine: over the Azure
     // Files share, a new revision couldn't open the file while the old one still had it, so every deploy crash-looped
     // until the nightly scale to zero. The rollback journal works over SMB. The mode is stored in the file, so this
