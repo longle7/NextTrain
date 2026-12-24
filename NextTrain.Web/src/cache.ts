@@ -2,6 +2,9 @@
 // NextTrain has something to show when it opens in a tunnel. Pages show its age ("Last updated 8:02 AM").
 const PREFIX = 'nexttrain.cache.'
 const MAX_ENTRIES = 40 // stations visited pile up; the oldest go first
+// Kept whatever their age: your commutes and the station and route lists are fetched only once a day, so they'd always
+// be the oldest entries and the first to go, and they're what Home needs to open offline. (ROUTES in api.ts.)
+const KEEP = new Set(['commutes', 'stations', '/routes?type=all'].map((k) => PREFIX + k))
 
 interface Entry<T> {
   data: T
@@ -45,7 +48,7 @@ export function remember(key: string, data: unknown) {
   try {
     localStorage.setItem(PREFIX + key, JSON.stringify({ data, at: Date.now() }))
     // Reading every entry's age means parsing all of them (the station and route lists too): only when over the limit.
-    const keys = cacheKeys()
+    const keys = cacheKeys().filter((k) => !KEEP.has(k))
     if (keys.length <= MAX_ENTRIES) return
     const entries = keys.map((k): [string, number] => [k, (JSON.parse(localStorage.getItem(k) ?? '{}') as Entry<unknown>).at ?? 0])
     for (const k of keysToEvict(entries)) localStorage.removeItem(k)

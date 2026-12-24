@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ROUTES } from './api'
 import { forget, forgetRemembered, keysToEvict, readKey, remember, remembered, writeKey } from './cache'
 
 it('keysToEvict drops the oldest entries beyond the limit, and nothing at or under it', () => {
@@ -113,6 +114,16 @@ describe('the remembered answers', () => {
     expect(store.has('nexttrain.cache./stations/s1/predictions')).toBe(true)
     expect(remembered('/stations/place-pktrm/predictions')?.data).toBe('newest')
     expect(store.get('nexttrain.userId')).toBe('abc')
+  })
+
+  it('keeps your commutes and the station and route lists, fetched only daily, when 40 newer answers come after them', () => {
+    const store = storage()
+    const t0 = Date.parse('2026-10-10T08:00:00-04:00')
+    for (const key of ['commutes', 'stations', ROUTES]) store.set(`nexttrain.cache.${key}`, JSON.stringify({ data: key, at: t0 }))
+    for (let i = 0; i < 40; i++) store.set(`nexttrain.cache./stations/s${i}/predictions`, JSON.stringify({ data: i, at: t0 + (i + 1) * 60_000 }))
+    remember('/stations/place-pktrm/predictions', 'newest')
+    expect(['commutes', 'stations', ROUTES].map((key) => remembered(key)?.data)).toEqual(['commutes', 'stations', ROUTES])
+    expect(store.has('nexttrain.cache./stations/s0/predictions')).toBe(false) // the oldest station's times go instead
   })
 
   it('Delete my data clears every remembered answer but leaves other keys to their own clean-up', () => {
