@@ -168,6 +168,19 @@ if (!app.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(app.Configurat
 }
 
 app.UseForwardedHeaders();
+
+// A third of production requests are 404s, in bursts at commute times: likely a client asking for something gone, and
+// each burst outside a commute window wakes the API. Log which route answered 404 so the cause can be found: the route
+// template ("api/commutes/{id}"), never the IDs in it, the IP or the user. A path no route matched is logged by its
+// first segment only, which is enough to tell scanners ("wp-login.php") from an app calling a removed path.
+app.Use(async (context, next) =>
+{
+    await next();
+    if (context.Response.StatusCode != StatusCodes.Status404NotFound) return;
+    var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText;
+    var where = route ?? "no route: /" + FirstSegment(context.Request.Path);
+    app.Logger.LogWarning("404 from {Route} ({Method})", where, context.Request.Method);
+});
 app.UseResponseCompression();
 if (!app.Environment.IsDevelopment())
 {
@@ -209,3 +222,7 @@ app.MapControllers(); // every [ApiController] class in Controllers/ becomes a s
 
 // ---- 3. Go -------------------------------------------------------------------------------------------------
 app.Run();
+
+// "/wp-login.php/x?y" -> "wp-login.php": letters, digits and .-_ only, at most 40, so nothing a rider typed gets logged.
+static string FirstSegment(PathString path) =>
+    new string((path.Value ?? "").TrimStart('/').Split('/')[0].Where(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_').Take(40).ToArray());
