@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using NextTrain.Api.Data;
 
 // All tests in a run share one SQLite test database, so run them one at a time.
@@ -54,4 +56,15 @@ public static class TestDb
 public class FixedClock(DateTimeOffset now) : TimeProvider
 {
     public override DateTimeOffset GetUtcNow() => now.ToUniversalTime();
+}
+
+/// <summary>Collects what the API logs at Warning and above (production's level), to check what gets written.</summary>
+public sealed class CapturingLogger(ConcurrentQueue<string> lines) : ILogger, ILoggerProvider
+{
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+    public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+        lines.Enqueue(formatter(state, exception));
+    public ILogger CreateLogger(string categoryName) => this;
+    public void Dispose() { }
 }
