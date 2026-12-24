@@ -10,7 +10,7 @@ using NextTrain.Core.Services;
 namespace NextTrain.Tests;
 
 /// <summary>
-/// GET /trips over HTTP against the real SQL Server test database, with MBTA replaced by <see cref="FakeMbtaClient"/>.
+/// GET /trips over HTTP against the real SQLite test database, with MBTA replaced by <see cref="FakeMbtaClient"/>.
 /// Every request goes without an X-User-Id: trips need none.
 /// </summary>
 public class TripsEndpointTests : IDisposable
