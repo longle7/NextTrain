@@ -1,6 +1,9 @@
 using System.Net;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using NextTrain.Api.Data;
 
 namespace NextTrain.Tests;
 
@@ -33,6 +36,27 @@ public class HostingTests : IDisposable
         using var client = _factory.CreateClient(); // starts the API
 
         Assert.Equal("delete", JournalMode("PRAGMA journal_mode;"));
+    }
+
+    [Fact]
+    public void Startup_IsNotHeldUp_ByAMigrationLockLeftBehindByAKilledStart()
+    {
+        // EF's migration lock on SQLite is a row that only Migrate deletes, and EF waits for it forever. In its own file,
+        // so a failure can't leave the shared test database locked for every test after it.
+        var file = Path.Combine(Path.GetTempPath(), $"nexttrain-lock-{Guid.NewGuid():N}.db");
+        var connectionString = $"Data Source={file};Pooling=False";
+        using (var db = new NextTrainDbContext(new DbContextOptionsBuilder<NextTrainDbContext>().UseSqlite(connectionString).Options))
+        {
+            db.Database.Migrate(); // creates the lock table, and leaves it empty
+            db.Database.ExecuteSqlRaw("""INSERT INTO "__EFMigrationsLock" VALUES (1, '2026-12-24 07:00:00+00:00');""");
+        }
+
+        bool started;
+        using (var factory = TestDb.Api(b => b.UseSetting("ConnectionStrings:Sqlite", connectionString)))
+            started = Task.Run(() => factory.CreateClient().Dispose()).Wait(TimeSpan.FromSeconds(30));
+
+        Assert.True(started, "The API was still waiting for the migration lock after 30 seconds.");
+        File.Delete(file); // left behind when the test fails: the stuck start still has it open
     }
 
     private static string JournalMode(string pragma)
