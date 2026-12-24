@@ -12,7 +12,7 @@ using NextTrain.Core.Services;
 namespace NextTrain.Tests;
 
 /// <summary>
-/// Calls the /stations endpoints over HTTP against the real SQL Server test database,
+/// Calls the /stations endpoints over HTTP against the real SQLite test database,
 /// with MBTA replaced by <see cref="FakeMbtaClient"/>.
 /// </summary>
 public class StationsEndpointTests : IDisposable

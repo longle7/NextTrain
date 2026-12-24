@@ -11,7 +11,7 @@ using NextTrain.Core.Services;
 namespace NextTrain.Tests;
 
 /// <summary>
-/// The API with buses, over HTTP against the real SQL Server test database and a fake MBTA.
+/// The API with buses, over HTTP against the real SQLite test database and a fake MBTA.
 /// Two halves: every existing call still answers exactly as before (the 1.0 app knows nothing about buses), and the
 /// new bus calls work.
 /// </summary>

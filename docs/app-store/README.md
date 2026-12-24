@@ -81,7 +81,7 @@ YOUR COMMUTE ON YOUR HOME SCREEN
 Add the NextTrain widget to your Home Screen or Lock Screen to see your next train without opening the app, and follow it in Live Activities.
 
 LIVE DEPARTURES
-Every station and bus stop shows its next trains and buses for each route and direction, counting down in real time and refreshing every 10 seconds. Late at night and early in the morning, when nothing is predicted yet, you see the timetable times instead.
+Every station and bus stop shows its next trains and buses for each route and direction, counting down in real time and refreshing every 30 seconds. Late at night and early in the morning, when nothing is predicted yet, you see the timetable times instead.
 
 BUSES TOO
 All 150 MBTA bus routes, Silver Line included. Find a route by its number ("66", "SL1"), see its stops in order and its buses moving along them, and save a bus commute. Each side of the street is its own stop, and NextTrain tells you which way each one goes.
@@ -150,7 +150,7 @@ App Review asked new developer accounts for this under Guideline 2.1 (October 20
 
 ```
 1. PURPOSE AND AUDIENCE
-NextTrain is a free app for people who ride Boston's subway (the MBTA Red, Orange, Blue, Green, and Mattapan lines) and, from version 1.2, its buses (all 150 routes, Silver Line included). It answers "when is my next train?" quickly: live departures for every subway station, service alerts, a live map and line diagrams showing where each train is, and saved daily commutes that show your next train on the Home screen when it's time to go, with advice on making a transfer, optional delay notifications, and a Home Screen widget. No account, no ads, no in-app purchases.
+NextTrain is a free app for people who ride Boston's subway (the MBTA Red, Orange, Blue, Green, and Mattapan lines) and, from version 1.3, its buses (all 150 routes, Silver Line included). It answers "when is my next train?" quickly: live departures for every subway station, service alerts, a live map and line diagrams showing where each train is, and saved daily commutes that show your next train on the Home screen when it's time to go, with advice on making a transfer, optional delay notifications, and a Home Screen widget. No account, no ads, no in-app purchases.
 
 2. SETUP AND HOW TO USE IT
 No login or account is needed, and there is nothing to set up.
@@ -164,7 +164,7 @@ No login or account is needed, and there is nothing to set up.
 - Bus stop pages show Apple's Look Around street view of the stop, and each bus stop names a nearby landmark (from OpenStreetMap, credited in Settings).
 - Data deletion: Settings -> Delete my data removes saved commutes from our server and clears local data. Help & support is in Settings.
 - Live Activities (version 1.1 and later): Settings -> Preview Live Activity, then lock the phone.
-- Buses (version 1.2 and later): search a route number such as "66" or "SL1", or open Lines -> Buses. On the Map, the Bus switch shows one route's streets, stops, and live buses. Tap a bus stop for its next buses.
+- Buses (version 1.3 and later): search a route number such as "66" or "SL1", or open Lines -> Buses. On the Map, the Bus switch shows one route's streets, stops, and live buses. Tap a bus stop for its next buses.
 - Map direction (1.3): under the line picker, Inbound or Outbound shows only the trains or buses going that way (toward or away from downtown Boston).
 - Transfers (1.3): Home -> Add a commute -> Park Street, Green Line, toward Medford/Tufts -> Add a transfer -> Government Center, Blue Line, toward Wonderland -> Save. While the commute is on, its card says whether to hurry for this train or take the next one.
 - Delay alerts (1.3): with a commute saved, Home asks "Get delay alerts?" once (or Settings -> Notifications -> Delay alerts). A notification arrives only when the MBTA reports a suspension, closure, or long delay on that commute's line and station, from 30 minutes before it starts, so one may not arrive during review.
