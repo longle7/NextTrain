@@ -12,7 +12,7 @@ using NextTrain.Core.Services;
 namespace NextTrain.Tests;
 
 /// <summary>
-/// Commutes that change lines partway, and GET /connections, over HTTP against the real SQL Server test database
+/// Commutes that change lines partway, and GET /connections, over HTTP against the real SQLite test database
 /// with MBTA replaced by <see cref="FakeMbtaClient"/>.
 /// </summary>
 public class TransferEndpointTests : IDisposable

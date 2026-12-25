@@ -10,7 +10,7 @@ namespace NextTrain.Tests;
 
 /// <summary>
 /// LiveActivityUpdater: each round, every registered Live Activity gets its commute's next departures and worst
-/// alert, or is ended when its window is over. Real SQL Server; MBTA and Apple faked.
+/// alert, or is ended when its window is over. Real SQLite; MBTA and Apple faked.
 /// </summary>
 public class LiveActivityUpdaterTests
 {
