@@ -18,7 +18,7 @@ export function reportError(error: unknown) {
   version ??= native ? App.getInfo().then((info) => `${info.version} (${info.build})`, () => undefined) : Promise.resolve(undefined)
   void version
     .then((v) =>
-      // A plain request, not api(): it must not carry the X-User-Id that api() adds.
+      // A plain fetch, not api(): keepalive lets a report sent as the page closes still go out.
       fetch(`${API_URL}/client-errors`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -11,7 +11,7 @@ namespace NextTrain.Tests;
 
 /// <summary>
 /// DelayNotifier: which commutes are due, which alerts are worth a notification, and whole rounds against the real
-/// SQL Server test database, with MBTA and Apple's push service replaced by fakes.
+/// SQLite test database, with MBTA and Apple's push service replaced by fakes.
 /// </summary>
 public class DelayNotifierTests
 {

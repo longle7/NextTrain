@@ -10,7 +10,7 @@ namespace NextTrain.Api.Controllers
     /// <summary>
     /// Stations and their live departures.
     ///
-    /// Where the data comes from: station details (name, location, lines) live in our SQL Server database,
+    /// Where the data comes from: station details (name, location, lines) live in our SQLite database,
     /// imported from MBTA by StationImportService, and are read through StationLookupService.
     /// Live data (departures, line order) comes straight from MBTA through IMbtaClient, which caches it briefly.
     /// If MBTA is down, MbtaUnavailableFilter turns the error into a 503.

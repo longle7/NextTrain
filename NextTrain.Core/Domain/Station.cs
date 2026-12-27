@@ -1,7 +1,7 @@
 ﻿namespace NextTrain.Core.Domain
 {
     /// <summary>
-    /// Represents an MBTA stop/station cached locally in SQL Server.
+    /// Represents an MBTA stop/station cached locally in SQLite.
     /// </summary>
     public class Station
     {

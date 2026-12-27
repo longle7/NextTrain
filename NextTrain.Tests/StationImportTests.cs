@@ -7,7 +7,7 @@ using NextTrain.Core.Services;
 namespace NextTrain.Tests;
 
 /// <summary>
-/// MergeStops unit tests, plus an end-to-end import against a real SQL Server test database
+/// MergeStops unit tests, plus an end-to-end import against a real SQLite test database
 /// (see <see cref="TestDb"/>) with a fake MBTA client.
 /// </summary>
 public class StationImportTests

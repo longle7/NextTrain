@@ -160,8 +160,8 @@ export class ApiError extends Error {
   }
 }
 
-// The web app is served next to the API at /api (Vite in dev, nginx in Docker). The iPhone app bundles the web app,
-// so its build points at the hosted API instead: VITE_API_URL=https://api.example.com npm run build
+// In dev (Vite) and Docker (nginx) the web app reaches the API at /api, next to it. The website and the iPhone app are
+// built pointing at the hosted API instead: VITE_API_URL=https://api.example.com npm run build
 export const API_URL = import.meta.env.VITE_API_URL ?? '/api'
 
 /** Give up on a request after this long, so a stalled connection (a tunnel, weak signal) shows an error, not a spinner forever. */
@@ -227,7 +227,7 @@ export async function getMapKitToken(): Promise<string> {
 }
 
 // Anonymous per-device ID that owns this device's saved commutes.
-// ponytail: whoever knows the ID can read its commutes; replace with real sign-in (e.g. Sign in with Apple) before launch.
+// ponytail: whoever knows the ID can read its commutes; replace with real sign-in (e.g. Sign in with Apple).
 const USER_ID_KEY = 'nexttrain.userId'
 let sessionUserId: string | undefined
 function userId(): string {

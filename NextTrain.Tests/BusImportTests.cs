@@ -9,7 +9,7 @@ namespace NextTrain.Tests;
 /// <summary>
 /// Importing bus stops: one row per stop with its routes and directions, subway stations untouched apart from
 /// their buses (older app versions read their RouteId), and stops MBTA drops cleaned up safely.
-/// Against the real SQL Server test database, with a fake MBTA client.
+/// Against the real SQLite test database, with a fake MBTA client.
 /// </summary>
 public class BusImportTests
 {
