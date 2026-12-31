@@ -7,7 +7,8 @@ using NextTrain.Core.Domain;
 namespace NextTrain.Tests;
 
 /// <summary>
-/// GET /ops/wake-windows: commutes become the cron scale rules that keep the API awake only when riders need pushes.
+/// GET /ops/wake-windows: the commutes of riders with delay alerts on become the cron scale rules that keep the API
+/// awake only when riders need pushes.
 /// </summary>
 public class WakeWindowsTests : IDisposable
 {
@@ -20,6 +21,9 @@ public class WakeWindowsTests : IDisposable
             var park = new Station { MbtaStopId = "place-pktrm", Name = "Park Street", Latitude = 42.3564, Longitude = -71.0624, RouteId = "Green-B,Red" };
             db.Stations.Add(park);
             db.UserCommutes.Add(new UserCommute { UserId = "rider-1", Station = park, RouteId = "Red", WindowStartLocal = new(7, 45, 0), WindowEndLocal = new(8, 15, 0), ActiveDays = "Mon,Tue,Wed,Thu,Fri" });
+            db.PushDevices.Add(new PushDevice { UserId = "rider-1", Token = new string('a', 64) });
+            // No delay alerts, so the API needn't be up before this rider opens the app.
+            db.UserCommutes.Add(new UserCommute { UserId = "rider-2", Station = park, RouteId = "Red", WindowStartLocal = new(17, 0, 0), WindowEndLocal = new(18, 0, 0), ActiveDays = "Mon,Tue,Wed,Thu,Fri" });
             db.SaveChanges();
         }
         _factory = TestDb.Api(b => b.UseSetting("Ops:Token", "secret"));
@@ -74,7 +78,7 @@ public class WakeWindowsTests : IDisposable
     }
 
     [Fact]
-    public async Task Get_WithTheTokenAnswersTheRules()
+    public async Task Get_WithTheTokenAnswersTheRulesOfRidersWithAlertsOn()
     {
         using var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Add("X-Ops-Token", "secret");

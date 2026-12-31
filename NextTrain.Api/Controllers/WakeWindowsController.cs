@@ -10,7 +10,9 @@ namespace NextTrain.Api.Controllers
     /// <summary>
     /// When the API must be awake for riders' commutes, as Container Apps cron scale rules. The nightly
     /// wake-windows workflow reads this and replaces the all-day service-hours rule with it, so the API sleeps (and
-    /// costs nothing) outside commute windows while DelayNotifier and LiveActivityUpdater still run during them.
+    /// costs nothing) outside commute windows while DelayNotifier still runs during them. Only riders with delay alerts
+    /// on count: nothing else needs the API up before anyone asks. Counting every commute kept it up around the clock
+    /// on weekdays. Live Activities keep it up by themselves (LiveActivityUpdater).
     /// Aggregate only: no user IDs, stations, or counts. Still, a commute's times are a rider's, so it answers only
     /// to the workflow's shared token (Ops:Token), and is a 404 where none is configured.
     /// </summary>
@@ -37,7 +39,9 @@ namespace NextTrain.Api.Controllers
                 !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(token), Encoding.UTF8.GetBytes(expected)))
                 return NotFound();
 
+            // The commutes DelayNotifier sends alerts for: riders with notifications on.
             var commutes = await db.UserCommutes.AsNoTracking()
+                .Where(c => db.PushDevices.Any(d => d.UserId == c.UserId))
                 .Select(c => new CommuteTimes(c.ActiveDays, c.WindowStartLocal, c.WindowEndLocal))
                 .ToListAsync();
             return From(commutes);

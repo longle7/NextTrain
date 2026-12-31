@@ -40,8 +40,10 @@ public class LiveActivityUpdaterTests
         var services = new ServiceCollection()
             .AddDbContext<NextTrainDbContext>(options => options.UseSqlite(TestDb.ConnectionString))
             .AddSingleton<IMbtaClient>(_mbta)
+            .AddHttpClient() // the keep-awake request's; never sent here, as only Container Apps sets its address
             .BuildServiceProvider();
-        return (new LiveActivityUpdater(services.GetRequiredService<IServiceScopeFactory>(), _apns, NullLogger<LiveActivityUpdater>.Instance), commuteId);
+        return (new LiveActivityUpdater(services.GetRequiredService<IServiceScopeFactory>(), _apns, NullLogger<LiveActivityUpdater>.Instance,
+            services.GetRequiredService<IHttpClientFactory>()), commuteId);
     }
 
     private static int Tokens()
@@ -71,7 +73,7 @@ public class LiveActivityUpdaterTests
             new MbtaAlertDto { Id = "3", Attributes = new() { Effect = "SUSPENSION", Severity = 7, ServiceEffect = "Orange Line suspension", InformedEntity = [new() { Route = "Orange" }] } },
         ]);
 
-        await updater.RunOnceAsync(Now);
+        Assert.Equal(1, await updater.RunOnceAsync(Now)); // still on, so the API keeps itself awake for it
 
         var (token, content, end) = Assert.Single(_apns.LiveActivityUpdates);
         Assert.Equal(Token, token);
@@ -112,7 +114,7 @@ public class LiveActivityUpdaterTests
     {
         var (updater, _) = Seed(Now.AddMinutes(-1));
 
-        await updater.RunOnceAsync(Now);
+        Assert.Equal(0, await updater.RunOnceAsync(Now)); // nothing left on: the API may sleep
 
         Assert.True(Assert.Single(_apns.LiveActivityUpdates).End);
         Assert.Equal(0, Tokens());
@@ -152,7 +154,7 @@ public class LiveActivityUpdaterTests
         }
         _mbta.PredictionsByStop["place-pktrm"] = [FakeMbtaClient.Prediction("Red", 1, "2026-10-12T08:09:00-04:00")];
 
-        await updater.RunOnceAsync(Now);
+        Assert.Equal(1, await updater.RunOnceAsync(Now)); // Alice's: the one ended this round doesn't count
 
         var mallory = Assert.Single(_apns.LiveActivityUpdates, u => u.Token == new string('m', 160));
         Assert.True(mallory.End);

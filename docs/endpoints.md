@@ -1,6 +1,6 @@
 # API endpoints
 
-Every route the API answers, as of 2026-12-24. File and line references drift: trust the code.
+Every route the API answers, as of 2026-12-31. File and line references drift: trust the code.
 
 How to read it:
 
@@ -53,7 +53,7 @@ None of these send a Cache-Control header. All of them go through the global lim
 
 | Endpoint | Parameters | Called by |
 |---|---|---|
-| `GET /ops/wake-windows` | Header `X-Ops-Token`, compared in constant time with `Ops:Token`. It answers 404 when that setting is unset or the token is wrong (`WakeWindowsController.cs:28-38`). Returns `{rules: [{name, start, end}], weeklyHours}`: cron expressions in Boston time, one rule per distinct daily stretch, covering each commute from 30 minutes before its start to its end, widened to half-hours. Global limit, no Cache-Control. | `wake-windows.yml:35-48`, nightly at 08:00 UTC, only once the `OPS_TOKEN` secret exists. |
+| `GET /ops/wake-windows` | Header `X-Ops-Token`, compared in constant time with `Ops:Token`. It answers 404 when that setting is unset or the token is wrong (`WakeWindowsController.cs:30-40`). Returns `{rules: [{name, start, end}], weeklyHours}`: cron expressions in Boston time, one rule per distinct daily stretch, covering each commute whose rider has delay alerts on (a push token) from 30 minutes before its start to its end, widened to half-hours. Global limit, no Cache-Control. | `wake-windows.yml:37-50`, nightly at 08:00 UTC (GitHub starts it hours late), only once the `OPS_TOKEN` secret exists. |
 | `POST /admin/import-stations` | none. Imports subway stations, then bus stops. **Development only**: not mapped in any other environment (`Program.cs:204-216`). | `NextTrain.Api.http:3`, by hand. |
 | `GET /swagger` | Swagger UI and `swagger/v1/swagger.json`. **Development only** (`Program.cs:154-158, 205-208`). | Developers. |
 
