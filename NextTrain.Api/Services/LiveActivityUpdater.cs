@@ -17,15 +17,28 @@ namespace NextTrain.Api.Services
         // MBTA's alerts in severity order: 3 and up change how you travel (the app's MAJOR_SEVERITY).
         private const int MajorSeverity = 3;
 
+        // Wake windows cover only riders with delay alerts on (WakeWindowsController). For anyone else, Container Apps
+        // puts the API to sleep about 5 minutes after the app's last request. Their Live Activity would freeze, and its
+        // token would be kept past the commute window, when the Privacy page says it's deleted. A request to our own
+        // public address counts as traffic for the http scale rule, so the API stays up until the last one ends.
+        // Container Apps sets both variables. Elsewhere (local runs, tests) there's nothing to keep awake.
+        private static readonly string? KeepAwakeUrl =
+            Environment.GetEnvironmentVariable("CONTAINER_APP_NAME") is { Length: > 0 } app &&
+            Environment.GetEnvironmentVariable("CONTAINER_APP_ENV_DNS_SUFFIX") is { Length: > 0 } suffix
+                ? $"https://{app}.{suffix}/health"
+                : null;
+
         private readonly IServiceScopeFactory _scopes;
         private readonly IApnsSender _apns;
         private readonly ILogger<LiveActivityUpdater> _logger;
+        private readonly IHttpClientFactory? _http;
 
-        public LiveActivityUpdater(IServiceScopeFactory scopes, IApnsSender apns, ILogger<LiveActivityUpdater> logger)
+        public LiveActivityUpdater(IServiceScopeFactory scopes, IApnsSender apns, ILogger<LiveActivityUpdater> logger, IHttpClientFactory? http = null)
         {
             _scopes = scopes;
             _apns = apns;
             _logger = logger;
+            _http = http;
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -35,20 +48,38 @@ namespace NextTrain.Api.Services
             using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
             do
             {
+                var running = 0;
                 try
                 {
-                    await RunOnceAsync(DateTimeOffset.UtcNow, stoppingToken);
+                    running = await RunOnceAsync(DateTimeOffset.UtcNow, stoppingToken);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
                     _logger.LogWarning(e, "Live Activity updates: this round failed; trying again in a minute.");
                 }
+                if (running > 0) await KeepAwakeAsync(stoppingToken);
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
 
-        /// <summary>One round: update every Live Activity, or end it. Public for tests.</summary>
-        public async Task RunOnceAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
+        // One request a minute is well inside the http rule's 5-minute cooldown.
+        private async Task KeepAwakeAsync(CancellationToken stoppingToken)
+        {
+            if (KeepAwakeUrl is null || _http is null) return;
+            try
+            {
+                var client = _http.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(10); // the next round is due in a minute
+                using var response = await client.GetAsync(KeepAwakeUrl, stoppingToken);
+            }
+            catch (Exception e) when (!stoppingToken.IsCancellationRequested) // a timeout too, not only network errors
+            {
+                _logger.LogWarning(e, "Live Activities: couldn't reach our own address, so the API may sleep before they end.");
+            }
+        }
+
+        /// <summary>One round: update every Live Activity, or end it. Returns how many are still on. Public for tests.</summary>
+        public async Task<int> RunOnceAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
         {
             using var scope = _scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<NextTrainDbContext>();
@@ -56,7 +87,7 @@ namespace NextTrain.Api.Services
 
             // Untracked: nothing here edits a token, and Remove below attaches the ones it deletes.
             var activities = await db.LiveActivityTokens.AsNoTracking().ToListAsync(cancellationToken);
-            if (activities.Count == 0) return;
+            if (activities.Count == 0) return 0;
 
             // Their commutes, all in one query.
             var commuteIds = activities.Select(a => a.CommuteId).ToList();
@@ -64,6 +95,7 @@ namespace NextTrain.Api.Services
                 .Where(c => commuteIds.Contains(c.Id))
                 .ToDictionaryAsync(c => c.Id, cancellationToken);
 
+            var running = activities.Count;
             foreach (var activity in activities)
             {
                 var commute = commutes.GetValueOrDefault(activity.CommuteId) is { } found && found.UserId == activity.UserId ? found : null;
@@ -71,9 +103,14 @@ namespace NextTrain.Api.Services
                 var end = commute is null || endsAt <= now;
                 var content = end ? new LiveActivityContent([], null, endsAt, endsAt) : await ContentAsync(mbta, commute!, endsAt, now);
                 var result = await _apns.UpdateLiveActivityAsync(activity.Token, content, end, cancellationToken);
-                if (end || result == ApnsResult.Unregistered) db.LiveActivityTokens.Remove(activity);
+                if (end || result == ApnsResult.Unregistered)
+                {
+                    db.LiveActivityTokens.Remove(activity);
+                    running--;
+                }
             }
             await db.SaveChangesAsync(cancellationToken);
+            return running;
         }
 
         /// <summary>

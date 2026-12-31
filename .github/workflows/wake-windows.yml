@@ -2,9 +2,11 @@ name: Wake windows
 
 # Keeps the API awake only around riders' commutes, so it fits Container Apps' free monthly grant (180,000 vCPU-s and
 # 360,000 GiB-s per subscription: ~200 hours at 0.25 vCPU / 0.5 GiB) instead of an all-day rule (~645 hours).
-# Nightly, it asks the API for the union of commute windows (GET /ops/wake-windows: each commute from 30 minutes before
-# it starts, as DelayNotifier sends alerts, to its end, in half-hours) and makes those the cron scale rules, beside
-# the http rule. Outside them the API sleeps until someone opens the app. A commute added today is covered from tonight.
+# Nightly, it asks the API for the union of the commute windows of riders with delay alerts on (GET /ops/wake-windows:
+# each such commute from 30 minutes before it starts, as DelayNotifier sends alerts, to its end, in half-hours) and
+# makes those the cron scale rules, beside the http rule. Outside them the API sleeps until someone opens the app (a
+# running Live Activity keeps it up too: LiveActivityUpdater). A commute added today is covered from the next run,
+# which GitHub often starts hours late.
 # Needs OPS_TOKEN (a repository secret, the same value as the API's Ops__Token). Logs are public: never print the rules.
 # Anything unexpected (API asleep or erroring, token missing, no commutes, app mid-deploy) leaves the current rules;
 # a missing token skips the run without waking the API.
