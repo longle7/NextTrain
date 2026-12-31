@@ -31,9 +31,9 @@ namespace NextTrain.Api.Services
         private readonly IServiceScopeFactory _scopes;
         private readonly IApnsSender _apns;
         private readonly ILogger<LiveActivityUpdater> _logger;
-        private readonly IHttpClientFactory? _http;
+        private readonly IHttpClientFactory _http;
 
-        public LiveActivityUpdater(IServiceScopeFactory scopes, IApnsSender apns, ILogger<LiveActivityUpdater> logger, IHttpClientFactory? http = null)
+        public LiveActivityUpdater(IServiceScopeFactory scopes, IApnsSender apns, ILogger<LiveActivityUpdater> logger, IHttpClientFactory http)
         {
             _scopes = scopes;
             _apns = apns;
@@ -57,6 +57,8 @@ namespace NextTrain.Api.Services
                 {
                     _logger.LogWarning(e, "Live Activity updates: this round failed; trying again in a minute.");
                 }
+                // Not after a failed round. If rounds keep failing (MBTA or Apple down), the API can still sleep. A short
+                // outage fits inside the 5-minute cooldown.
                 if (running > 0) await KeepAwakeAsync(stoppingToken);
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
@@ -65,7 +67,7 @@ namespace NextTrain.Api.Services
         // One request a minute is well inside the http rule's 5-minute cooldown.
         private async Task KeepAwakeAsync(CancellationToken stoppingToken)
         {
-            if (KeepAwakeUrl is null || _http is null) return;
+            if (KeepAwakeUrl is null) return;
             try
             {
                 var client = _http.CreateClient();

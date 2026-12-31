@@ -40,8 +40,10 @@ public class LiveActivityUpdaterTests
         var services = new ServiceCollection()
             .AddDbContext<NextTrainDbContext>(options => options.UseSqlite(TestDb.ConnectionString))
             .AddSingleton<IMbtaClient>(_mbta)
+            .AddHttpClient() // the keep-awake request's; never sent here, as only Container Apps sets its address
             .BuildServiceProvider();
-        return (new LiveActivityUpdater(services.GetRequiredService<IServiceScopeFactory>(), _apns, NullLogger<LiveActivityUpdater>.Instance), commuteId);
+        return (new LiveActivityUpdater(services.GetRequiredService<IServiceScopeFactory>(), _apns, NullLogger<LiveActivityUpdater>.Instance,
+            services.GetRequiredService<IHttpClientFactory>()), commuteId);
     }
 
     private static int Tokens()

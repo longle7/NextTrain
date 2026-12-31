@@ -105,6 +105,6 @@ The wake-window cron rules ask for `desiredReplicas: "1"`. Don't add anything th
 These figures come from the owner's billing, not from the code:
 
 - **Before wake windows:** about $4.50/month. Container App about $3.90, Azure Files about $0.59. Azure SQL, formerly over half the bill, was deleted on 2026-12-23.
-- **December 2026:** Container Apps $5.15, as counting every commute kept the API up about 23 h a day; Azure SQL $3.70 until it was deleted; Azure Files $0.65. The empty SQL server was deleted on 2026-12-31.
+- **December 2026:** Container Apps $5.15: the API was up about 22 h a day all month, first under the `service-hours` rule and then under wake windows that counted every commute. Azure SQL $3.70 until it was deleted; Azure Files $0.65. The empty SQL server was deleted on 2026-12-31.
 - **With wake windows:** under $1/month is the aim. Commute windows of at most 150 h a month fit inside Container Apps' free grant of about 200 h at this size, which leaves mostly the Azure Files share. Hours over the budget cost about $0.01 each (`wake-windows.yml:3-4, 28-30, 60`).
 - Log Analytics stays inside the free 5 GB a month. Single-line logs keep the row count down.
