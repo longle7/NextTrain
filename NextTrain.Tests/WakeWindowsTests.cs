@@ -59,6 +59,13 @@ public class WakeWindowsTests : IDisposable
     }
 
     [Fact]
+    public void From_AnAllDayCommuteKeepsTheApiUpOnlyUntilAnHourAfterItStarts()
+    {
+        var rule = Assert.Single(WakeWindowsController.From([new("Sat,Sun", new(6, 0, 0), new(23, 0, 0))]).Rules);
+        Assert.Equal(new WakeRule("commutes-0530-0700", "30 5 * * 0,6", "0 7 * * 0,6"), rule);
+    }
+
+    [Fact]
     public void From_NoCommutesKeepsTheApiAsleep()
     {
         var windows = WakeWindowsController.From([]);

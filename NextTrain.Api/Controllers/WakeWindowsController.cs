@@ -24,6 +24,12 @@ namespace NextTrain.Api.Controllers
         private static readonly TimeSpan Slot = TimeSpan.FromMinutes(30);
         private const int SlotsPerDay = 48;
 
+        // How long after a commute starts it keeps the API awake. Nothing limits how long a window is, and one all-day
+        // commute with alerts kept the API up 5 AM to 11 PM every day (544 h a month against ~150 free). The alert that
+        // matters comes before you leave, and a commute rarely runs past an hour. Later in a longer window, an alert
+        // arrives the next time the API is awake: someone opens the app, or another commute's window starts.
+        public static readonly TimeSpan AwakeAfterStart = TimeSpan.FromHours(1);
+
         // ActiveDays' names, in cron's day-of-week order (0 is Sunday).
         private static readonly string[] Days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -48,7 +54,8 @@ namespace NextTrain.Api.Controllers
         }
 
         /// <summary>
-        /// The union of every commute's [start - DelayNotifier.Lead, end) per weekday, in half-hour slots, as one cron
+        /// The union of every commute's [start - DelayNotifier.Lead, min(end, start + AwakeAfterStart)) per weekday, in
+        /// half-hour slots, as one cron
         /// rule per distinct awake stretch (the days that share it listed together). Public for tests.
         /// </summary>
         public static WakeWindows From(IEnumerable<CommuteTimes> commutes)
@@ -59,7 +66,8 @@ namespace NextTrain.Api.Controllers
                 // Commutes never cross midnight (the API checks start < end); a lead before midnight starts at 00:00.
                 // ponytail: a 00:15 commute's alerts start at 00:00, not 23:45 the day before; a rule across midnight if anyone rides then.
                 var from = Math.Max(0, (int)((c.Start - DelayNotifier.Lead) / Slot));
-                var to = Math.Min(SlotsPerDay, (int)Math.Ceiling(c.End / Slot));
+                var end = c.End < c.Start + AwakeAfterStart ? c.End : c.Start + AwakeAfterStart;
+                var to = Math.Min(SlotsPerDay, (int)Math.Ceiling(end / Slot));
                 foreach (var day in c.ActiveDays.Split(','))
                 {
                     var d = Array.IndexOf(Days, day);
