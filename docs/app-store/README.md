@@ -107,6 +107,19 @@ No account, no ads, no tracking. Your commutes are saved under a random ID, dela
 Live data comes from the MBTA. NextTrain is an independent app and isn't affiliated with or endorsed by the MBTA.
 ```
 
+**What's New in Version 1.5** (4,000 max). 1.4 is approved; submitted with Actions → **App Store** (`app-store.yml`, which also changes the description's old "every 10 seconds" to 30):
+
+```
+Faster and lighter.
+
+- Train times refresh every 30 seconds, and ease off while our server is busy.
+- Opens faster: your commutes, lines and stations load from your phone first, and a station opens instantly.
+- If a screen fails to load, it tries again by itself.
+- Commute times always show on Boston's clock, even with your phone set to another time zone.
+- Planned service changes also warn you on their last day.
+- Smoother search, a quicker map, and a widget that doesn't wait on a slow connection.
+```
+
 **What's New in Version 1.4** (4,000 max). 1.3 is approved; 1.4 adds the trip planner and the rest of #99–#101:
 
 ```

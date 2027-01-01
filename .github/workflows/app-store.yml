@@ -1,0 +1,53 @@
+name: App Store
+
+# Submits a build that's already in TestFlight for App Store review: creates the App Store version (the one in
+# project.pbxproj's MARKETING_VERSION) if it isn't there, attaches the build, sets What's New, fixes stale description
+# text (.github/scripts/app-store-submit.mjs), and submits it. Run it by hand once testers are happy:
+#   gh workflow run app-store.yml -f build=13 -f whats_new="What's new in this version"
+# Uses the same App Store Connect key as testflight.yml (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY). After Apple
+# approves a version, bump MARKETING_VERSION (4 places) before the next TestFlight build.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: TestFlight build number to submit
+        required: true
+      whats_new:
+        description: What's New in this version (shown on the App Store)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-store
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Submit for review
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          ASC_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
+          BUNDLE_ID: com.longledev.nexttrain
+          BUILD_NUMBER: ${{ inputs.build }}
+          WHATS_NEW: ${{ inputs.whats_new }}
+        run: |
+          test -n "$ASC_PRIVATE_KEY" || { echo "::error::Add the ASC_* secrets first (see the top of testflight.yml)."; exit 1; }
+          printf '%s' "$ASC_PRIVATE_KEY" > "$ASC_KEY_PATH"
+          export VERSION=$(grep -m1 -o 'MARKETING_VERSION = [0-9.]*' NextTrain.Web/ios/App/App.xcodeproj/project.pbxproj | cut -d' ' -f3)
+          node .github/scripts/app-store-submit.mjs
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
